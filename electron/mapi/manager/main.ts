@@ -15,6 +15,7 @@ import { ManagerEditor } from './editor'
 import { ManagerHotkey } from './hotkey'
 import { Manager } from './manager'
 import { ManagerPlugin } from './plugin'
+import { PluginImport } from './plugin/import'
 import { ManagerPluginEvent } from './plugin/event'
 import { PluginHttp } from './plugin/http'
 import { PluginHttpMCP } from './plugin/httpMCP'
@@ -121,6 +122,14 @@ ipcMain.handle('manager:uninstallPlugin', async (event, pluginName: string, opti
 
 ipcMain.handle('manager:getPluginInstalledVersion', async (event, pluginName: string, option?: {}) => {
     return await ManagerPlugin.getPluginInstalledVersion(pluginName)
+})
+
+ipcMain.handle('manager:importPluginApp', async (event, input: string, option?: {}) => {
+    return await PluginImport.import(input, option)
+})
+
+ipcMain.handle('manager:pluginImportContext', async (event, input: string) => {
+    return await PluginImport.context(input)
 })
 
 ipcMain.handle('manager:listDisabledActionMatch', async (event, option?: {}) => {

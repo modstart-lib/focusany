@@ -1,6 +1,6 @@
 import packageJson from '../package.json'
 
-const BASE_URL = 'https://focusany.com'
+const BASE_URL = (import.meta.env?.VITE_BASE_URL as string) || 'https://focusany.com'
 // const BASE_URL = 'http://focusany.demo.soft.host';
 
 export const AppConfig = {

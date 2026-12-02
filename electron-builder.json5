@@ -15,6 +15,22 @@
         "dist",
         "dist-electron"
     ],
+    "extraResources": [
+        {
+            "from": "dist-cli",
+            "to": "cli",
+            "filter": [
+                "**/*"
+            ]
+        },
+        {
+            "from": "skills",
+            "to": "skills",
+            "filter": [
+                "**/*"
+            ]
+        }
+    ],
     "win": {
         icon: "electron/resources/build/logo.ico",
         "target": [

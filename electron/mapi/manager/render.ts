@@ -61,6 +61,14 @@ const getPluginInstalledVersion = async (pluginName: string, option?: {}) => {
     return ipcRenderer.invoke('manager:getPluginInstalledVersion', pluginName, option)
 }
 
+const importPluginApp = async (input: string, option?: {}) => {
+    return ipcRenderer.invoke('manager:importPluginApp', input, option)
+}
+
+const pluginImportContext = async (input: string, option?: {}) => {
+    return ipcRenderer.invoke('manager:pluginImportContext', input, option)
+}
+
 const listDisabledActionMatch = async (option?: {}) => {
     return ipcRenderer.invoke('manager:listDisabledActionMatch', option)
 }
@@ -265,6 +273,8 @@ export default {
     refreshInstallPlugin,
     uninstallPlugin,
     getPluginInstalledVersion,
+    importPluginApp,
+    pluginImportContext,
     listDisabledActionMatch,
     toggleDisabledActionMatch,
     listPinAction,

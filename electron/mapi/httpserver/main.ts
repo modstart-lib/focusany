@@ -8,6 +8,7 @@ import { AppEnv } from '../env'
 import { Log } from '../log/main'
 import { Manager } from '../manager/manager'
 import { ManagerPlugin } from '../manager/plugin'
+import { PluginImport } from '../manager/plugin/import'
 import { ManagerWindow } from '../manager/window'
 import { ManagerPluginStore } from '../manager/system/plugin/store/index'
 import { PluginType } from '../../../src/types/Manager'
@@ -174,6 +175,38 @@ const createApp = (port: number, token: string) => {
             }
             await ManagerPlugin.uninstall(name)
             sendJson(res, 200, { code: 0, data: { name } })
+        } catch (e) {
+            sendJson(res, 500, { code: -1, msg: String(e) })
+        }
+    })
+
+    // body: { path: string, title?: string, install?: boolean, open?: boolean }
+    app.post('/api/plugin/import', async (req: Request, res: Response) => {
+        try {
+            const input = String(req.body?.path || '')
+            if (!input) {
+                sendJson(res, 400, { code: -1, msg: 'missing path' })
+                return
+            }
+            const data = await PluginImport.import(input, {
+                title: req.body?.title ? String(req.body.title) : undefined,
+                install: req.body?.install !== false,
+                open: req.body?.open !== false,
+            })
+            sendJson(res, 200, { code: 0, data })
+        } catch (e) {
+            sendJson(res, 500, { code: -1, msg: String(e) })
+        }
+    })
+
+    app.get('/api/plugin/context', async (req: Request, res: Response) => {
+        try {
+            const input = String(req.query.path || '')
+            if (!input) {
+                sendJson(res, 400, { code: -1, msg: 'missing path' })
+                return
+            }
+            sendJson(res, 200, { code: 0, data: await PluginImport.context(input) })
         } catch (e) {
             sendJson(res, 500, { code: -1, msg: String(e) })
         }

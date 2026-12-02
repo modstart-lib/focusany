@@ -51,6 +51,9 @@ FocusAny 提供命令行工具（不随安装包附带，需要单独获取）�
 ```sh
 focusany doctor                        # 环境自检：运行状态、认证、MCP、模型、插件
 focusany info                          # 数据目录、插件目录、日志目录与本地 API
+focusany plugin import <目录或html>     # 导入 AI 作品、生成插件并安装
+focusany plugin context <目录>          # 查看作品结构（入口、资源、是否需构建）
+focusany skill install --target claude # 把 AI 技能包装进 Claude Code（也支持 cursor / agents）
 focusany plugin list                   # 列出已安装插件
 focusany plugin info <插件名>           # 查看插件详情（动作 / MCP 工具 / 开发环境）
 focusany plugin install <目录或zip>     # 安装插件
@@ -61,7 +64,7 @@ focusany log --lines 100               # 查看最近 100 行日志
 focusany skill                         # 再次输出本说明
 ```
 
-需要和桌面应用交互的命令（`doctor`、`plugin list/info/install/run/uninstall`、`mcp`）要先启动 FocusAny；`skill`、`info`、`log`、`plugin check/package/release-prepare` 只读本地数据，应用没运行也能用。使用自定义数据目录时设置环境变量 `FOCUSANY_DATA_ROOT`（默认 `~/.focusany/data`）。
+需要和桌面应用交互的命令（`doctor`、`plugin import/context`、`plugin list/info/install/run/uninstall`、`mcp`）要先启动 FocusAny；`skill`、`info`、`log`、`plugin check/package/release-prepare` 只读本地数据，应用没运行也能用。使用自定义数据目录时设置环境变量 `FOCUSANY_DATA_ROOT`（默认 `~/.focusany/data`）。
 
 ## 5. 常见问题
 

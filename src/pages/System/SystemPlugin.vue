@@ -252,11 +252,36 @@ const doInstallPlugin = async (type: 'zip' | 'config') => {
 const doInstallStore = async () => {
     await window.$mapi.manager.openPlugin('store')
 }
+const doImportPluginApp = async (type: 'file' | 'dir') => {
+    const input =
+        type === 'file'
+            ? await window.$mapi.file.openFile({
+                  filters: [{ name: 'HTML', extensions: ['html', 'htm'] }],
+              })
+            : await window.$mapi.file.openDirectory()
+    if (!input || Array.isArray(input)) {
+        return
+    }
+    Dialog.loadingOn('正在导入并生成插件...')
+    try {
+        const res = await window.$mapi.manager.importPluginApp(input as string, {})
+        Dialog.tipSuccess('已导入小应用：' + (res?.title || ''))
+        await doLoad()
+    } catch (e) {
+        Dialog.tipError('导入失败：' + mapError(e))
+    } finally {
+        Dialog.loadingOff()
+    }
+}
 </script>
 
 <template>
     <div class="flex h-full select-none">
         <div class="w-64 flex-shrink-0 border-r border-default h-full flex flex-col relative">
+            <div class="p-2 flex gap-2">
+                <a-button type="primary" long @click="doImportPluginApp('file')">导入 HTML</a-button>
+                <a-button long @click="doImportPluginApp('dir')">导入目录</a-button>
+            </div>
             <div class="flex-grow overflow-y-auto p-1">
                 <m-empty v-if="!recordsFilter.length" :text="$t('plugin.notFound')" />
                 <div

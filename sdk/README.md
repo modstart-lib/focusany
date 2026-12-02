@@ -46,6 +46,24 @@ The CLI binary is located in this priority order:
 4. Common install locations (`~/.focusany/bin`, `~/.local/bin`,
    `/usr/local/bin`, `/opt/homebrew/bin`, `dist-cli/` of the current project)
 
+### Import AI mini apps
+
+FocusAny can turn an AI-made HTML file or built front-end directory into a plugin:
+
+```bash
+focusany plugin context ./my-app      # inspect entry and assets
+focusany plugin import ./my-app --title "My App"
+focusany plugin list
+```
+
+Generation is deterministic; the optional skill package teaches an AI coding tool
+(Claude Code / Cursor / agents) how to do it end to end:
+
+```bash
+focusany skill install --target claude   # or cursor / agents
+focusany skill install --print           # show SKILL.md first
+```
+
 ### Status
 
 The `status` command diagnoses the local FocusAny setup:

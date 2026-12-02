@@ -118,6 +118,7 @@ export const ManagerPluginStore = {
         if (plugin.type !== PluginType.DIR) {
             throw 'PluginNotPublishAble'
         }
+        option['version'] = option['version'] || plugin.version
         if (plugin.version !== option['version']) {
             throw 'PublishVersionNotMatch'
         }
@@ -247,6 +248,7 @@ export const ManagerPluginStore = {
         if (plugin.type !== PluginType.DIR) {
             throw 'PluginNotPublishAble'
         }
+        option['version'] = option['version'] || plugin.version
         if (plugin.version !== option['version']) {
             throw 'PublishVersionNotMatch'
         }

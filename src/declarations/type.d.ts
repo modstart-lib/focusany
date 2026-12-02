@@ -514,6 +514,8 @@ type DefsMapi = {
         refreshInstallPlugin: (pluginName: string, option?: {}) => Promise<void>
         uninstallPlugin: (pluginName: string, option?: {}) => Promise<void>
         getPluginInstalledVersion: (pluginName: string, option?: {}) => Promise<boolean>
+        importPluginApp: (input: string, option?: {}) => Promise<any>
+        pluginImportContext: (input: string, option?: {}) => Promise<any>
         listDisabledActionMatch: (option?: {}) => Promise<any>
         toggleDisabledActionMatch: (
             pluginName: string,

@@ -49,3 +49,4 @@ _temp/
 
 # mk evidence
 /.mk-evidence/
+/.handoff/
