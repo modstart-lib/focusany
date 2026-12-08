@@ -74,6 +74,19 @@ if (platform === 'darwin' && (!process.env.FOCUSANY_LOCAL_INSTALL || hasDevelope
   nativeConfig.mac.type = 'distribution';
 }
 
+// Sign fully offline (`codesign --timestamp=none`) so electron-builder never waits on
+// Apple's timestamp authority. The only case that needs a secure timestamp is a real
+// notarization submission, which Apple rejects without one.
+const willNotarize =
+  platform === 'darwin' &&
+  process.env.FOCUSANY_LOCAL_INSTALL !== '1' &&
+  process.env.SKIP_NOTARIZE !== 'true' &&
+  !!process.env.APPLE_ID;
+if (platform === 'darwin') {
+  nativeConfig.mac.timestamp = willNotarize ? undefined : 'none';
+  console.log(`mac timestamp: ${willNotarize ? 'secure (notarization)' : 'none (offline signing)'}`);
+}
+
 // ── Write output ──────────────────────────────────────────────────
 const outDir = resolve(rootDir, '_temp');
 mkdirSync(outDir, { recursive: true });

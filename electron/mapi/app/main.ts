@@ -1,14 +1,4 @@
-import {
-    app,
-    BrowserWindow,
-    clipboard,
-    ClipboardItem,
-    ipcMain,
-    nativeImage,
-    nativeTheme,
-    screen,
-    shell,
-} from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, nativeImage, nativeTheme, screen, shell } from 'electron'
 import { AppConfig } from '../../../src/config'
 import { CommonConfig } from '../../config/common'
 import { WindowConfig } from '../../config/window'
@@ -25,6 +15,7 @@ import { makeLoading } from './loading'
 import { SetupMain } from './setup'
 import { makeToast } from './toast'
 import { flattenToWhite } from '../../lib/screenshot'
+import { makeClipboardItem } from '../../lib/clipboard'
 
 /** 将 NativeImage 截图中透明像素合成到白色背景，返回 base64 编码的 PNG */
 function flattenNativeImage(image: { toPNG: () => Buffer }): string {
@@ -274,7 +265,7 @@ const setClipboardNativeImage = async (image: Electron.NativeImage): Promise<voi
         return
     }
     const png = image.toPNG()
-    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })])
+    await clipboard.write([makeClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })])
 }
 
 const setClipboardImage = async (image: string): Promise<void> => {

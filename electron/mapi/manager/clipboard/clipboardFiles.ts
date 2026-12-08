@@ -1,7 +1,8 @@
-import { clipboard, ClipboardItem } from 'electron'
+import { clipboard } from 'electron'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
+import { makeClipboardItem } from '../../../lib/clipboard'
 
 // Electron 44+ maps the `text/uri-list` MIME type to the native file-reference
 // format of every platform (NSFilenamesPboardType / CF_HDROP / text/uri-list),
@@ -63,5 +64,5 @@ export const setClipboardFiles = async (files: string[]): Promise<void> => {
         return
     }
     const uris = files.map((file) => pathToFileURL(file).toString())
-    await clipboard.write([new ClipboardItem({ 'text/uri-list': uris.join('\r\n') })])
+    await clipboard.write([makeClipboardItem({ 'text/uri-list': uris.join('\r\n') })])
 }

@@ -83,7 +83,7 @@ exports.default = async function (context) {
       const exec = require("node:child_process").execSync;
       try {
         exec(
-          `codesign --force --deep --sign - --identifier ${appId} --options runtime --entitlements "${entitlementsPath}" "${appDir}"`,
+          `codesign --force --deep --sign - --identifier ${appId} --options runtime --timestamp=none --entitlements "${entitlementsPath}" "${appDir}"`,
           {stdio: "pipe"},
         );
         const sig = exec(

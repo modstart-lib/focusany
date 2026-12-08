@@ -7,6 +7,20 @@ const common = require('./common.cjs')
 const entitlementsPath = resolve(__dirname, '..', 'entitlements.mac.plist');
 
 /**
+ * Signing is fully offline (`--timestamp=none`): no request goes to Apple's timestamp
+ * authority, which was the slow part of signing many nested binaries.
+ * The single exception is a real notarization submission, because Apple rejects a
+ * signature without a secure timestamp — only then do we ask for one.
+ */
+function timestampArg() {
+  const willNotarize =
+    process.env.FOCUSANY_LOCAL_INSTALL !== "1" &&
+    process.env.SKIP_NOTARIZE !== "true" &&
+    !!process.env.APPLE_ID;
+  return willNotarize ? "--timestamp" : "--timestamp=none";
+}
+
+/**
  * Walk a directory recursively, yielding absolute paths.
  */
 function walkDir(dir) {
@@ -60,7 +74,7 @@ function signNodeModules(appPath, identity) {
   for (const file of nodeFiles) {
     try {
       execSync(
-        `codesign --sign "${identity}" --force --options runtime --timestamp "${file}" 2>&1`,
+        `codesign --sign "${identity}" --force --options runtime ${timestampArg()} "${file}" 2>&1`,
         {stdio: ["ignore", "pipe", "pipe"], timeout: 30000}
       );
       console.log(`    ✓ ${file}`);
@@ -99,7 +113,7 @@ exports.default = async function notarizing(context) {
             signNodeModules(appPath, identity);
             console.log(`  • Re-signing .app bundle to update CodeResources and preserve entitlements`);
             execSync(
-                `codesign --sign "${identity}" --force --options runtime --timestamp --entitlements "${entitlementsPath}" "${appPath}" 2>&1`,
+                `codesign --sign "${identity}" --force --options runtime ${timestampArg()} --entitlements "${entitlementsPath}" "${appPath}" 2>&1`,
                 {stdio: ["ignore", "pipe", "pipe"], timeout: 60000}
             );
             verifyAppEntitlements(appPath);
@@ -129,7 +143,7 @@ exports.default = async function notarizing(context) {
     if (identity) {
         console.log(`  • Re-signing .app bundle to update CodeResources and preserve entitlements`);
         execSync(
-            `codesign --sign "${identity}" --force --options runtime --timestamp --entitlements "${entitlementsPath}" "${appPath}" 2>&1`,
+            `codesign --sign "${identity}" --force --options runtime ${timestampArg()} --entitlements "${entitlementsPath}" "${appPath}" 2>&1`,
             {stdio: ["ignore", "pipe", "pipe"], timeout: 60000}
         );
         verifyAppEntitlements(appPath);

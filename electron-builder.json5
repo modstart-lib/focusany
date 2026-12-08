@@ -151,6 +151,9 @@
         "darkModeSupport": false,
         "hardenedRuntime": true,
         "identity": null,
+        // Fully offline signing — no request to Apple's timestamp authority
+        // (electron-builder forwards this as `codesign --timestamp=none`).
+        "timestamp": "none",
     },
     "linux": {
         "icon": "logo.icns",
