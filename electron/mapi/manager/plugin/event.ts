@@ -146,7 +146,16 @@ export const ManagerPluginEvent = {
         return win.isVisible() && win.isFocused()
     },
     showFastPanelWindow: async (context: PluginContext, data: any) => {
-        Manager.selectedContent = await ManagerClipboard.getSelectedContent()
+        // Reading the selected text is an enrichment only, never block opening the panel
+        try {
+            Manager.selectedContent = await ManagerClipboard.getSelectedContent()
+        } catch (e) {
+            Log.error(
+                'ManagerPluginEvent.showFastPanelWindow.selectedContent',
+                e instanceof Error ? [e.message, e.stack].join('\n') : String(e),
+            )
+            Manager.selectedContent = null
+        }
         Manager.activeWindow = await ManagerAutomation.getActiveWindow()
         const win = AppRuntime.fastPanelWindow
         const { x, y } = AppPosition.getContextMenuPosition(WindowConfig.fastPanelWidth, WindowConfig.fastPanelHeight)

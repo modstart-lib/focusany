@@ -13,6 +13,9 @@ import (
 
 const skillPackageName = "focusany-plugin"
 
+// skillSourceNames: 仓库内技能源目录，优先新目录名，兼容旧目录名
+var skillSourceNames = []string{"focusany-plugin-dev", "focusany-plugin"}
+
 var (
 	skillInstallTarget string
 	skillInstallDryRun bool
@@ -44,24 +47,27 @@ func skillTargetDir(target string) (string, error) {
 	}
 }
 
-// findSkillSource looks for the bundled focusany-plugin skill package.
+// findSkillSource looks for the bundled focusany-plugin-dev skill package.
 func findSkillSource() (string, error) {
 	candidates := []string{}
 	if dir := os.Getenv("FOCUSANY_SKILL_DIR"); dir != "" {
 		candidates = append(candidates, dir)
 	}
+	addCandidates := func(base string) {
+		for _, name := range skillSourceNames {
+			candidates = append(candidates, filepath.Join(base, "skills", name))
+		}
+	}
 	if cfg, err := internal.LoadClientConfig(); err == nil && cfg.DataRoot != "" {
-		candidates = append(candidates, filepath.Join(cfg.DataRoot, "skills", skillPackageName))
+		addCandidates(cfg.DataRoot)
 	}
 	if cwd, err := os.Getwd(); err == nil {
-		candidates = append(candidates, filepath.Join(cwd, "skills", skillPackageName))
+		addCandidates(cwd)
 	}
 	if exe, err := os.Executable(); err == nil {
 		exeDir := filepath.Dir(exe)
-		candidates = append(candidates,
-			filepath.Join(exeDir, "skills", skillPackageName),
-			filepath.Join(exeDir, "..", "skills", skillPackageName),
-		)
+		addCandidates(exeDir)
+		addCandidates(filepath.Join(exeDir, ".."))
 	}
 	for _, candidate := range candidates {
 		if info, err := os.Stat(filepath.Join(candidate, "SKILL.md")); err == nil && !info.IsDir() {
@@ -69,7 +75,7 @@ func findSkillSource() (string, error) {
 			return abs, nil
 		}
 	}
-	return "", fmt.Errorf("skill package %s not found; set FOCUSANY_SKILL_DIR to its directory", skillPackageName)
+	return "", fmt.Errorf("skill package not found (looked for %v); set FOCUSANY_SKILL_DIR to its directory", skillSourceNames)
 }
 
 func listFiles(root string) ([]string, error) {

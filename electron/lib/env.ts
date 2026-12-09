@@ -15,6 +15,18 @@ export const isMac = process.platform === 'darwin'
 
 export const isLinux = process.platform === 'linux'
 
+/**
+ * Whether the desktop session is Wayland (including setups where Electron itself
+ * runs on XWayland). Global input helpers that rely on X11 (uiohook / XRecord) are
+ * blind to keys typed in Wayland-native windows, so features built on them degrade.
+ */
+export const isWaylandSession = (): boolean => {
+    if (!isLinux) {
+        return false
+    }
+    return process.env.XDG_SESSION_TYPE === 'wayland' || !!process.env.WAYLAND_DISPLAY
+}
+
 export const isMain = process.type === 'browser'
 
 export const isRender = process.type === 'renderer'

@@ -12,6 +12,7 @@ export const ManagerAutomation = {
     },
     lastWindow: null as Result | null,
     lastWindowManager: null as Window | null,
+    getActiveWindowErrorLogged: false,
     track() {
         windowManager.on('window-activated', async (win) => {
             if (win) {
@@ -46,6 +47,11 @@ export const ManagerAutomation = {
             ManagerAutomation.lastWindowManager.bringToTop()
         }
     },
+    /**
+     * Reading the focused window is a best-effort enrichment: on Wayland (XWayland)
+     * `get-windows` can throw while parsing the active window. Never let that break
+     * the caller (opening the main window / fast panel), return an empty window instead.
+     */
     async getActiveWindow(): Promise<ActiveWindow> {
         const win = {
             name: '',
@@ -53,13 +59,23 @@ export const ManagerAutomation = {
             attr: {},
             raw: null,
         } as ActiveWindow
-        const active = await activeWindow()
-        if (active) {
-            win.raw = active
-            win.name = active.owner?.name || ''
-            win.title = active.title
-            if ('url' in active) {
-                win.attr['url'] = active.url + ''
+        try {
+            const active = await activeWindow()
+            if (active) {
+                win.raw = active
+                win.name = active.owner?.name || ''
+                win.title = active.title
+                if ('url' in active) {
+                    win.attr['url'] = active.url + ''
+                }
+            }
+        } catch (e) {
+            if (!ManagerAutomation.getActiveWindowErrorLogged) {
+                ManagerAutomation.getActiveWindowErrorLogged = true
+                Log.error(
+                    'ManagerAutomation.getActiveWindow',
+                    e instanceof Error ? [e.message, e.stack].join('\n') : String(e),
+                )
             }
         }
         return win

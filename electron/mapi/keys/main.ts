@@ -48,8 +48,13 @@ const destroy = () => {
     globalShortcut.unregisterAll()
 }
 
-const register = () => {
-    globalShortcut.unregisterAll()
+let listenersBound = false
+
+const bindWindowListeners = () => {
+    if (listenersBound) {
+        return
+    }
+    listenersBound = true
 
     app.on('browser-window-focus', () => {
         for (let key in keyMap) {
@@ -62,6 +67,12 @@ const register = () => {
             globalShortcut.unregister(key)
         }
     })
+}
+
+const register = () => {
+    globalShortcut.unregisterAll()
+
+    bindWindowListeners()
 
     addMultiKeyListener(['CommandOrControl+Shift+H', 'CommandOrControl+Shift+H', 'CommandOrControl+Shift+H'], () => {
         let focusedWindow = BrowserWindow.getFocusedWindow()

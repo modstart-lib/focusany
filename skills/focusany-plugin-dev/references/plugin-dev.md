@@ -40,13 +40,18 @@ MyPlugin/
 ## 本地调试
 
 ```bash
-focusany plugin install ./MyPlugin
+focusany plugin check ./MyPlugin
+focusany plugin release-prepare ./MyPlugin   # 验证构建产物前切 prod；用 dev server 时保留 dev
+focusany plugin install ./MyPlugin --type dir
 focusany plugin run MyPlugin
 focusany log --plugin MyPlugin --lines 100
 focusany plugin smoke MyPlugin --keep
 ```
 
-- 改 `config.json` 后 `focusany plugin refresh MyPlugin`。
+- 改 `config.json` 后重新 `focusany plugin install ./MyPlugin --type dir`（安装时缓存配置）；`run` 只重开窗口，不会重读配置。
+- `development.env=dev` 时加载 `development.main`（dev server）；没启动 dev server 会白屏并报 `ERR_CONNECTION_REFUSED`。先 `release-prepare` 或 `npm run dev`。
+- `backend.cjs` 每次事件都会被宿主重新加载（临时路径随机），模块级变量不保留；跨事件共享的索引、连接池、进度放 `globalThis`。
+- `focusany plugin event <name> <event> '<json>'` 返回 `{ event, name, result }`，业务数据在 `.result`。
 - 页面报错用 `focusany plugin eval MyPlugin "document.title"` 或窗口 DevTools。
 - 开发目录插件在插件管理里显示 DEV。
 
@@ -62,3 +67,6 @@ it('能安装并打开', async () => {
 })
 run()
 ```
+
+- `cliJSON(['plugin', 'event', ...])` 拿到的是 `{ event, name, result }`，断言前先解包：`const data = out.result ?? out`。
+- `plugin screenshot` 在 Wayland/无头环境可能永久挂起；优先用 `plugin eval` 断言 DOM，或对构建产物做浏览器截图。

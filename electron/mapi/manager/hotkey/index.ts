@@ -5,6 +5,8 @@ import { HotkeyMouseButtonEnum } from '../../keys/type'
 import { Events } from '../../event/main'
 import { KeysMain } from '../../keys/main'
 import { globalShortcut } from 'electron'
+import { Log } from '../../log/main'
+import { isMac, isWaylandSession } from '../../../lib/env'
 
 type HotkeyKeyItem = {
     name: string
@@ -51,6 +53,26 @@ const keyCodeToKey = (keyCode: number) => {
         }
     }
     return ''
+}
+
+/**
+ * Build an Electron accelerator from a hotkey config.
+ * Electron only understands `Super` (win/linux) and `Command` (macOS) for the meta key.
+ */
+const buildAccelerator = (keyConfig: HotkeyKeyItem) => {
+    const key = keyCodeToKey(keyConfig.keycode)
+    if (!key) {
+        return ''
+    }
+    return [
+        keyConfig.ctrlKey ? 'Control' : '',
+        keyConfig.metaKey ? (isMac ? 'Command' : 'Super') : '',
+        keyConfig.altKey ? 'Alt' : '',
+        keyConfig.shiftKey ? 'Shift' : '',
+        key,
+    ]
+        .filter(Boolean)
+        .join('+')
 }
 
 export const ManagerHotkey = {
@@ -103,6 +125,38 @@ export const ManagerHotkey = {
         times: 0,
         downTime: 0,
         lastFire: 0,
+    },
+
+    /** `running`: native keyboard hook started, `unavailable`: it failed to start */
+    hookState: 'unknown' as 'unknown' | 'running' | 'unavailable',
+    hookNoteLogged: false,
+
+    /**
+     * The native hook (uiohook/XRecord on Linux) is the only way to see key presses
+     * globally, but it cannot be started on every desktop. Treat it as optional:
+     * when it is unavailable single-shot hotkeys still work through globalShortcut.
+     */
+    startHook(): boolean {
+        try {
+            uIOhook.start()
+            this.hookState = 'running'
+        } catch (e) {
+            this.hookState = 'unavailable'
+            if (!this.hookNoteLogged) {
+                this.hookNoteLogged = true
+                Log.error('ManagerHotkey.hook.start', e instanceof Error ? [e.message, e.stack].join('\n') : String(e))
+            }
+            return false
+        }
+        if (isWaylandSession() && !this.hookNoteLogged) {
+            this.hookNoteLogged = true
+            Log.info('ManagerHotkey.hook.note', {
+                message:
+                    'Wayland session detected, the keyboard hook only receives XWayland events: ' +
+                    'modifier double-tap triggers may not fire, single hotkeys fall back to globalShortcut',
+            })
+        }
+        return true
     },
 
     init() {
@@ -260,36 +314,66 @@ export const ManagerHotkey = {
         //         }
         //     }
         // })
-        uIOhook.start()
+        this.startHook()
         this.configInit().then()
     },
 
     destroy() {
-        uIOhook.stop()
+        if (this.hookState === 'running') {
+            try {
+                uIOhook.stop()
+            } catch (e) {
+                Log.error('ManagerHotkey.hook.stop', e instanceof Error ? e.message : String(e))
+            }
+        }
+        this.hookState = 'unknown'
     },
 
     async register() {
-        // console.log('ManagerHotkey.register', this.keyConfigs)
+        // Global accelerators handle single presses, the native hook handles the rest
+        // (multi press, modifier double-tap). Anything the OS refuses to register is kept
+        // on the hook list so it can still be handled on X11 instead of silently dying.
+        const hookConfigs: HotkeyKeyItem[] = []
         for (const keyConfig of this.keyConfigs) {
-            const accelerator = []
-            if (keyConfig.ctrlKey) {
-                accelerator.push('Control')
+            if (keyConfig.times && keyConfig.times > 1) {
+                hookConfigs.push(keyConfig)
+                continue
             }
-            if (keyConfig.metaKey) {
-                accelerator.push('Meta')
+            const accelerator = buildAccelerator(keyConfig)
+            if (!accelerator) {
+                hookConfigs.push(keyConfig)
+                Log.error('ManagerHotkey.register.invalid', { name: keyConfig.name, keycode: keyConfig.keycode })
+                continue
             }
-            if (keyConfig.altKey) {
-                accelerator.push('Alt')
+            let registered = false
+            try {
+                registered = globalShortcut.register(accelerator, () => {
+                    this.fire(keyConfig.name)
+                })
+            } catch (e) {
+                Log.error('ManagerHotkey.register.error', { name: keyConfig.name, accelerator, error: String(e) })
             }
-            if (keyConfig.shiftKey) {
-                accelerator.push('Shift')
+            Log.info('ManagerHotkey.register', { name: keyConfig.name, accelerator, registered })
+            if (!registered) {
+                hookConfigs.push(keyConfig)
             }
-            accelerator.push(keyCodeToKey(keyConfig.keycode))
-            globalShortcut.register(accelerator.join('+'), () => {
-                this.fire(keyConfig.name)
+        }
+        this.keyConfigs = hookConfigs
+
+        const degraded = [
+            ...this.keyConfigs.map((item) => item.name),
+            ...this.keySimpleConfigs.map((item) => item.name),
+        ]
+        // A Wayland session only feeds XWayland events to the hook, so hook-only
+        // triggers (multi press / modifier double-tap) cannot be detected reliably.
+        if (degraded.length && (this.hookState !== 'running' || isWaylandSession())) {
+            Log.error('ManagerHotkey.register.degraded', {
+                message: 'keyboard hook cannot see these hotkeys on this session',
+                wayland: isWaylandSession(),
+                hook: this.hookState,
+                hotkeys: degraded,
             })
         }
-        this.keyConfigs = this.keyConfigs.filter((item) => item.times && item.times > 1)
     },
 
     async configInit() {
