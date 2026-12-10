@@ -213,7 +213,11 @@ export const managerStore = defineStore('manager', {
             if (action.type === ActionTypeEnum.COMMAND || action.type === ActionTypeEnum.BACKEND) {
                 await window.$mapi.manager.hide()
             }
-            this.searchValue = ''
+            // 代码列表（autoOpen）打开后要把当前关键词交给列表继续搜索，
+            // 这里不要清空输入框
+            if (!(action.type === ActionTypeEnum.CODE && action.data && action.data.keepSearch)) {
+                this.searchValue = ''
+            }
             // this.detachWindowActions = [];
             // this.searchActions = [];
             // this.matchActions = [];

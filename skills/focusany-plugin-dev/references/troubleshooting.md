@@ -1,5 +1,7 @@
 # 常见问题
 
+CLI 找不到、连不上桌面端、401、MCP 不可达这类问题见 `focusany-cli` 技能的 `references/troubleshooting.md`；这里只列插件本身的问题。
+
 ## 导入报「找不到入口」
 
 - 目录里没有 `index.html` / `dist/index.html`。
@@ -29,11 +31,6 @@
 
 - `focusany plugin event <name> <event>` 输出是 `{ event, name, result }`，不是 handler 的裸返回值；取 `.result`。
 - handler 抛错时 event 会失败并返回非 0；先看 `focusany log --plugin <name>`。
-
-## 找不到 focusany 命令
-
-- 开发机没有把 CLI 装进 PATH：用 `focusany-pro/dist-cli/focusany-<os>-<arch>`，或 `export FOCUSANY_CLI=<路径>`。
-- 安装版可用 `~/.focusany/bin/focusany`；仍失败时先 `focusany doctor` 确认桌面端在运行。
 
 ## 403 / 404
 

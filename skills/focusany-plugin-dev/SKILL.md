@@ -5,14 +5,15 @@ description: Work with FocusAny plugins on Windows, macOS and Linux — import a
 
 # FocusAny 插件
 
-FocusAny 的插件就是「一个目录 + config.json + 入口页面」。这个技能覆盖四件事：**导入、管理、开发、发布**，并说明 Windows / macOS / Linux 的差异。
+FocusAny 的插件就是「一个目录 + config.json + 入口页面」。这个技能覆盖插件侧的四个环节：**导入、管理、开发、发布**。
+
+CLI 怎么拿到、`doctor` / `info` / `log` / `mcp` 怎么用、连不上或 401 怎么查，见 `focusany-cli` 技能（`skills/focusany-cli`）；这里只写插件本身。
 
 ## 前置检查
 
-1. FocusAny 桌面端在运行：`focusany doctor`。
-2. CLI 可用：`focusany plugin list` 能返回 JSON。没有 CLI 时让用户先安装/升级，不要手写注册表或数据库。
-3. 数据目录：`focusany info` 看 `dataRoot`（默认 `~/.focusany/data`，Windows 为 `%USERPROFILE%\.focusany\data`）。自定义时设 `FOCUSANY_DATA_ROOT`。
-4. `focusany` 不在 PATH 时，用仓库里的 `dist-cli/focusany-<os>-<arch>`（如 `focusany-linux-x64`），或 `export FOCUSANY_CLI=<该路径>`；`focusany-sdk/test` 的 `findCLI()` 会自动找 `dist-cli`。
+1. FocusAny 桌面端在运行，且 `focusany doctor` 没有 FAIL。
+2. `focusany plugin list` 能返回 JSON；CLI 不存在时先解决 CLI 可用性（见 `focusany-cli` 技能），不要手写注册表或数据库。
+3. 数据目录以 `focusany info` 的 `dataRoot` 为准（默认 `~/.focusany/data`）。
 
 ## 一、把作品变成插件（导入）
 
@@ -103,18 +104,13 @@ focusany plugin publish <name>        # 上传到插件商店（需登录）
 
 ## 跨平台
 
-| 事项 | Windows | macOS | Linux |
-| --- | --- | --- | --- |
-| 数据目录 | `%USERPROFILE%\.focusany\data` | `~/.focusany/data` | `~/.focusany/data` |
-| CLI 位置 | `%USERPROFILE%\.focusany\bin\focusany.exe` | `~/.focusany/bin/focusany` | `~/.focusany/bin/focusany` |
-| 路径分隔符 | `\` | `/` | `/` |
-| 大小写 | 不敏感 | 默认不敏感 | 敏感 |
+CLI 位置、数据目录、令牌等平台差异见 `focusany-cli` 技能的 `references/cross-platform.md`。插件侧只需注意：
 
-- 路径里有空格或中文时，命令行整体加引号；Windows 用 `"C:\path\to\app"`。
-- 插件内资源路径一律用 `/`，不要写盘符或反斜杠。
-- macOS 从网络下载的插件可能被 Gatekeeper 隔离，必要时 `xattr -dr com.apple.quarantine <目录>`。
-- Linux 下确认 CLI 可执行：`chmod +x ~/.focusany/bin/focusany`。
-- 换行符不影响运行，但 `config.json` 必须 UTF-8 无 BOM。
+- 插件内资源路径一律用 `/`，不要写盘符、反斜杠或 `file://` 绝对路径。
+- `config.json` 必须 UTF-8 无 BOM；`Logo.png` 在 macOS 能读到，Linux 上必须与 `logo` 字段大小写完全一致。
+- macOS 从网络下载的插件目录可能被 Gatekeeper 隔离，必要时 `xattr -dr com.apple.quarantine <目录>`。
+- 每个平台单独跑 `focusany plugin check`；`plugin` 里声明的 `platform` 会限制可安装平台。
+- `plugin package` 产出的 zip 三平台通用，不要塞进 `node_modules` / `.git` / `.DS_Store`。
 
 ## 验收
 
@@ -135,7 +131,6 @@ focusany plugin publish <name>        # 上传到插件商店（需登录）
 - `references/plugin-import-rules.md`：导入生成的 config 规则、命名、httpEntry。
 - `references/plugin-dev.md`：从零开发、动作类型、preload/backend、调试。
 - `references/plugin-manage.md`：安装、重新安装、卸载、日志、常见状态。
-- `references/cross-platform.md`：三个系统的路径、权限、编码差异。
 - `references/entry-detection.md`：作品入口识别。
 - `references/troubleshooting.md`：白屏、404、图标、安装失败。
 - `references/security.md`：把作品内容当不可信数据。

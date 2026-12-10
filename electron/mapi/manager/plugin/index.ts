@@ -153,8 +153,8 @@ export const ManagerPlugin = {
         }
         // singleton
         let singleton = true
-        if (plugin.setting && 'singleton' in plugin.setting) {
-            singleton = false
+        if (plugin.setting && typeof plugin.setting.singleton === 'boolean') {
+            singleton = plugin.setting.singleton
         }
         // zoom
         let zoom = 100

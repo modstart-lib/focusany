@@ -56,12 +56,13 @@ focusany plugin import ./my-app --title "My App"
 focusany plugin list
 ```
 
-Generation is deterministic; the optional skill package teaches an AI coding tool
-(Claude Code / Cursor / agents) how to do it end to end:
+Generation is deterministic; the optional skill packages teach an AI coding tool
+(Claude Code / Cursor / agents) how to do it end to end: `focusany-plugin`
+covers import / manage / develop / publish, `focusany-cli` covers the CLI itself.
 
 ```bash
 focusany skill install --target claude   # or cursor / agents
-focusany skill install --print           # show SKILL.md first
+focusany skill install --print            # show the SKILL.md files first
 ```
 
 ### Status

@@ -108,6 +108,13 @@ window.__page.onPluginCodeInit((data: { plugin: PluginRecord; type: 'list' | nev
         isVisible: true,
     })
     manager.actionCodeType = data.type
+    // autoOpen 的代码列表：把触发词（fs / 快搜 …）去掉，用剩余关键词立即刷新列表
+    const rawSearch = manager.searchValue || ''
+    const cleanedSearch = rawSearch.replace(/^(?:fs|快搜|搜索文件|fsearch)\s+/i, '')
+    if (cleanedSearch) {
+        manager.searchValue = cleanedSearch
+        manager.search(cleanedSearch)
+    }
     setTimeout(() => {
         mainSearch.value?.focus(false)
     }, 1000)

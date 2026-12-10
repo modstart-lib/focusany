@@ -5,16 +5,29 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"focusany-cli/internal"
 
 	"github.com/spf13/cobra"
 )
 
-const skillPackageName = "focusany-plugin"
+// skillPackage describes one skill package shipped with the CLI: the folder
+// name it gets under <tool>/skills, the source directory names to look for in
+// the repository (new name first, old name kept for compatibility) and the
+// environment variable that overrides the source directory.
+type skillPackage struct {
+	target  string
+	sources []string
+	env     string
+}
 
-// skillSourceNames: 仓库内技能源目录，优先新目录名，兼容旧目录名
-var skillSourceNames = []string{"focusany-plugin-dev", "focusany-plugin"}
+var skillPackages = []skillPackage{
+	{target: "focusany-plugin", sources: []string{"focusany-plugin-dev", "focusany-plugin"}, env: "FOCUSANY_SKILL_DIR"},
+	{target: "focusany-cli", sources: []string{"focusany-cli"}, env: "FOCUSANY_CLI_SKILL_DIR"},
+}
+
+var skillTools = []string{"claude", "cursor", "agents"}
 
 var (
 	skillInstallTarget string
@@ -30,44 +43,57 @@ func homeDir() string {
 	return h
 }
 
-func skillTargetDir(target string) (string, error) {
+// skillTargetRoot returns <tool>/skills for claude, cursor or agents.
+func skillTargetRoot(tool string) (string, error) {
 	home := homeDir()
 	if home == "" {
 		return "", fmt.Errorf("cannot resolve home directory")
 	}
-	switch target {
+	switch tool {
 	case "claude":
-		return filepath.Join(home, ".claude", "skills", skillPackageName), nil
+		return filepath.Join(home, ".claude", "skills"), nil
 	case "cursor":
-		return filepath.Join(home, ".cursor", "skills", skillPackageName), nil
+		return filepath.Join(home, ".cursor", "skills"), nil
 	case "agents":
-		return filepath.Join(home, ".agents", "skills", skillPackageName), nil
+		return filepath.Join(home, ".agents", "skills"), nil
 	default:
-		return "", fmt.Errorf("unknown target %q (use claude, cursor or agents)", target)
+		return "", fmt.Errorf("unknown target %q (use claude, cursor or agents)", tool)
 	}
 }
 
-// findSkillSource looks for the bundled focusany-plugin-dev skill package.
-func findSkillSource() (string, error) {
+func skillTargetDir(tool string, pkg skillPackage) (string, error) {
+	root, err := skillTargetRoot(tool)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(root, pkg.target), nil
+}
+
+// findSkillSource looks for a skill package in the known source locations.
+func findSkillSource(pkg skillPackage) (string, error) {
 	candidates := []string{}
-	if dir := os.Getenv("FOCUSANY_SKILL_DIR"); dir != "" {
+	if dir := os.Getenv(pkg.env); dir != "" {
 		candidates = append(candidates, dir)
 	}
-	addCandidates := func(base string) {
-		for _, name := range skillSourceNames {
-			candidates = append(candidates, filepath.Join(base, "skills", name))
-		}
-	}
+	bases := []string{}
 	if cfg, err := internal.LoadClientConfig(); err == nil && cfg.DataRoot != "" {
-		addCandidates(cfg.DataRoot)
+		bases = append(bases, cfg.DataRoot)
 	}
 	if cwd, err := os.Getwd(); err == nil {
-		addCandidates(cwd)
+		bases = append(bases, cwd)
 	}
 	if exe, err := os.Executable(); err == nil {
 		exeDir := filepath.Dir(exe)
-		addCandidates(exeDir)
-		addCandidates(filepath.Join(exeDir, ".."))
+		bases = append(bases, exeDir,
+			filepath.Join(exeDir, ".."),
+			filepath.Join(exeDir, "..", "Resources"), // macOS app bundle: Contents/Resources
+			filepath.Join(exeDir, "..", "resources"), // Windows / Linux: resources
+		)
+	}
+	for _, base := range bases {
+		for _, name := range pkg.sources {
+			candidates = append(candidates, filepath.Join(base, "skills", name))
+		}
 	}
 	for _, candidate := range candidates {
 		if info, err := os.Stat(filepath.Join(candidate, "SKILL.md")); err == nil && !info.IsDir() {
@@ -75,7 +101,8 @@ func findSkillSource() (string, error) {
 			return abs, nil
 		}
 	}
-	return "", fmt.Errorf("skill package not found (looked for %v); set FOCUSANY_SKILL_DIR to its directory", skillSourceNames)
+	return "", fmt.Errorf("skill package %s not found (looked for %s under skills/); set %s to its directory",
+		pkg.target, strings.Join(pkg.sources, ", "), pkg.env)
 }
 
 func listFiles(root string) ([]string, error) {
@@ -124,80 +151,109 @@ func copyDir(src, dest string) error {
 
 var skillInstallCmd = &cobra.Command{
 	Use:   "install",
-	Short: "Install the focusany-plugin skill into an AI coding tool",
-	Long: "Copy the focusany-plugin skill package into a tool's skills directory:\n" +
-		"  claude -> ~/.claude/skills/focusany-plugin\n" +
-		"  cursor -> ~/.cursor/skills/focusany-plugin\n" +
-		"  agents -> ~/.agents/skills/focusany-plugin\n" +
-		"Use --dry-run to list what would be written, --print to print SKILL.md.",
+	Short: "Install the focusany-plugin and focusany-cli skills into an AI coding tool",
+	Long: "Copy the bundled skill packages into a tool's skills directory:\n" +
+		"  claude -> ~/.claude/skills/{focusany-plugin,focusany-cli}\n" +
+		"  cursor -> ~/.cursor/skills/{focusany-plugin,focusany-cli}\n" +
+		"  agents -> ~/.agents/skills/{focusany-plugin,focusany-cli}\n" +
+		"Use --dry-run to list what would be written, --print to print the SKILL.md files.",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		src, err := findSkillSource()
-		if err != nil {
+		if _, err := skillTargetRoot(skillInstallTarget); err != nil {
 			return err
 		}
-		if skillInstallPrint {
-			data, err := os.ReadFile(filepath.Join(src, "SKILL.md"))
+		total := 0
+		var missing []string
+		for _, pkg := range skillPackages {
+			src, err := findSkillSource(pkg)
+			if err != nil {
+				missing = append(missing, pkg.target)
+				continue
+			}
+			total++
+
+			if skillInstallPrint {
+				data, err := os.ReadFile(filepath.Join(src, "SKILL.md"))
+				if err != nil {
+					return err
+				}
+				fmt.Printf("===== %s/SKILL.md (source: %s) =====\n", pkg.target, src)
+				fmt.Print(string(data))
+				fmt.Println()
+				continue
+			}
+
+			dest, err := skillTargetDir(skillInstallTarget, pkg)
 			if err != nil {
 				return err
 			}
-			fmt.Print(string(data))
-			return nil
-		}
-		files, err := listFiles(src)
-		if err != nil {
-			return err
-		}
-		dest, err := skillTargetDir(skillInstallTarget)
-		if err != nil {
-			return err
-		}
-		if skillInstallDryRun {
-			fmt.Printf("source: %s\n", src)
-			fmt.Printf("target: %s\n", dest)
-			for _, file := range files {
-				fmt.Println("  " + file)
+			files, err := listFiles(src)
+			if err != nil {
+				return err
 			}
-			return nil
+			if skillInstallDryRun {
+				fmt.Printf("source: %s\n", src)
+				fmt.Printf("target: %s\n", dest)
+				for _, file := range files {
+					fmt.Println("  " + file)
+				}
+				continue
+			}
+			if err := copyDir(src, dest); err != nil {
+				return err
+			}
+			fmt.Printf("installed %s -> %s (%d files)\n", src, dest, len(files))
 		}
-		if err := copyDir(src, dest); err != nil {
-			return err
+		if len(missing) > 0 {
+			fmt.Fprintf(os.Stderr, "warning: skill package(s) not found: %s\n", strings.Join(missing, ", "))
 		}
-		fmt.Printf("installed %s -> %s (%d files)\n", src, dest, len(files))
+		if total == 0 {
+			return fmt.Errorf("no skill package found")
+		}
 		return nil
 	},
 }
 
 var skillUninstallCmd = &cobra.Command{
 	Use:   "uninstall",
-	Short: "Remove the focusany-plugin skill from a tool",
+	Short: "Remove the focusany-plugin and focusany-cli skills from a tool",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		dest, err := skillTargetDir(skillInstallTarget)
-		if err != nil {
+		if _, err := skillTargetRoot(skillInstallTarget); err != nil {
 			return err
 		}
-		if _, err := os.Stat(dest); os.IsNotExist(err) {
-			fmt.Printf("not installed: %s\n", dest)
-			return nil
+		for _, pkg := range skillPackages {
+			dest, err := skillTargetDir(skillInstallTarget, pkg)
+			if err != nil {
+				return err
+			}
+			if _, err := os.Stat(dest); os.IsNotExist(err) {
+				fmt.Printf("not installed: %s\n", dest)
+				continue
+			}
+			if err := os.RemoveAll(dest); err != nil {
+				return err
+			}
+			fmt.Printf("removed %s\n", dest)
 		}
-		if err := os.RemoveAll(dest); err != nil {
-			return err
-		}
-		fmt.Printf("removed %s\n", dest)
 		return nil
 	},
 }
 
 var skillListCmd = &cobra.Command{
 	Use:   "list",
-	Short: "Show where the skill is installed",
+	Short: "Show where the skills are installed",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		for _, target := range []string{"claude", "cursor", "agents"} {
-			dest, _ := skillTargetDir(target)
-			status := "missing"
-			if info, err := os.Stat(filepath.Join(dest, "SKILL.md")); err == nil && !info.IsDir() {
-				status = "installed"
+		for _, tool := range skillTools {
+			for _, pkg := range skillPackages {
+				dest, err := skillTargetDir(tool, pkg)
+				if err != nil {
+					return err
+				}
+				status := "missing"
+				if info, err := os.Stat(filepath.Join(dest, "SKILL.md")); err == nil && !info.IsDir() {
+					status = "installed"
+				}
+				fmt.Printf("%-8s %-15s %-10s %s\n", tool, pkg.target, status, dest)
 			}
-			fmt.Printf("%-8s %-10s %s\n", target, status, dest)
 		}
 		return nil
 	},
@@ -206,7 +262,7 @@ var skillListCmd = &cobra.Command{
 func init() {
 	skillInstallCmd.Flags().StringVar(&skillInstallTarget, "target", "claude", "claude, cursor or agents")
 	skillInstallCmd.Flags().BoolVar(&skillInstallDryRun, "dry-run", false, "list files without writing")
-	skillInstallCmd.Flags().BoolVar(&skillInstallPrint, "print", false, "print SKILL.md")
+	skillInstallCmd.Flags().BoolVar(&skillInstallPrint, "print", false, "print the SKILL.md files")
 	skillUninstallCmd.Flags().StringVar(&skillInstallTarget, "target", "claude", "claude, cursor or agents")
 
 	skillCmd.AddCommand(skillListCmd)

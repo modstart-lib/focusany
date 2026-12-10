@@ -53,7 +53,7 @@ focusany doctor                        # 环境自检：运行状态、认证、
 focusany info                          # 数据目录、插件目录、日志目录与本地 API
 focusany plugin import <目录或html>     # 导入 AI 作品、生成插件并安装
 focusany plugin context <目录>          # 查看作品结构（入口、资源、是否需构建）
-focusany skill install --target claude # 把 AI 技能包装进 Claude Code（也支持 cursor / agents）
+focusany skill install --target claude # 安装 focusany-plugin（插件开发）与 focusany-cli（命令行）两个技能包（也支持 cursor / agents）
 focusany plugin list                   # 列出已安装插件
 focusany plugin info <插件名>           # 查看插件详情（动作 / MCP 工具 / 开发环境）
 focusany plugin install <目录或zip>     # 安装插件

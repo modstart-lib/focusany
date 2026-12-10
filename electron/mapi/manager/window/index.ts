@@ -278,6 +278,10 @@ export const ManagerWindow = {
         return await mainPluginActionCode.view.webContents.executeJavaScript(`(async()=>{ ${js} })();`)
     },
     async actionCodeExecute(id: string | null = null, keywords: string | null = null) {
+        // 代码列表关闭后，渲染层仍可能有一次 debounce 的 searchActionCode 到达
+        if (!mainPluginActionCode.view || !mainPluginActionCode.action) {
+            return
+        }
         let item: ActionCodeExecuteResultItem | null = null
         if (id) {
             item = mainPluginActionCode.items.find((i) => i.id === id) as ActionCodeExecuteResultItem

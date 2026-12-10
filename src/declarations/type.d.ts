@@ -144,6 +144,48 @@ type DefsMapi = {
         collect: (options?: {}) => Promise<any>
         setAutoLaunch: (enable: boolean, options?: {}) => Promise<boolean>
         getAutoLaunch: (options?: {}) => Promise<boolean>
+        cliStatus: (option?: { dir?: string }) => Promise<{
+            supported: boolean
+            installed: boolean
+            broken: boolean
+            conflict: boolean
+            linkPath: string | null
+            targetPath: string | null
+            binaryPath: string | null
+            installDir: string | null
+            dirInPath: boolean
+            resolvedPath: string | null
+            pathUpdated: boolean
+            message: string | null
+        }>
+        cliInstall: (option?: { dir?: string; overwrite?: boolean }) => Promise<{
+            supported: boolean
+            installed: boolean
+            broken: boolean
+            conflict: boolean
+            linkPath: string | null
+            targetPath: string | null
+            binaryPath: string | null
+            installDir: string | null
+            dirInPath: boolean
+            resolvedPath: string | null
+            pathUpdated: boolean
+            message: string | null
+        }>
+        cliUninstall: (option?: { dir?: string }) => Promise<{
+            supported: boolean
+            installed: boolean
+            broken: boolean
+            conflict: boolean
+            linkPath: string | null
+            targetPath: string | null
+            binaryPath: string | null
+            installDir: string | null
+            dirInPath: boolean
+            resolvedPath: string | null
+            pathUpdated: boolean
+            message: string | null
+        }>
     }
     workflow: {
         list: () => Promise<any[]>

@@ -213,7 +213,7 @@
 </template>
 
 <script lang="ts" setup>
-import { onBeforeMount, onUnmounted, ref } from 'vue'
+import { onBeforeMount, onUnmounted, ref, watch } from 'vue'
 import IconPin from '~icons/mdi/pin'
 import { SystemIcons } from '../../../electron/mapi/manager/system/asset/icon'
 import MEmpty from '../../components/common/MEmpty.vue'
@@ -259,6 +259,21 @@ const {
     doHistoryDelete,
     doPinToggle,
 } = useResultOperate()
+
+// 代码列表动作（如文件搜索）：命中匹配规则后直接在主窗口里展开原生列表，
+// 不需要用户再按一次回车（uTools 的「输入即搜」体验）。
+watch(
+    () => manager.matchActions,
+    (list) => {
+        if (manager.activePlugin) {
+            return
+        }
+        const auto = (list || []).find((a) => a.type === 'code' && a.data && a.data.autoOpen)
+        if (auto) {
+            doOpenAction(auto)
+        }
+    },
+)
 
 const isOsx = ref(false)
 

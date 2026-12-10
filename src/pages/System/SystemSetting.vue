@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, toRaw } from 'vue'
 import { useManagerStore } from '../../store/modules/manager'
 import { useSettingStore } from '../../store/modules/setting'
-import { changeLocale, i18n, listLocales } from '../../lang'
+import { changeLocale, i18n, listLocales, t } from '../../lang'
+import { Dialog } from '../../lib/dialog'
+import { doCopy } from '../../components/common/util'
 import { testActionSet, testActionUnset } from '../../utils/test'
 import HotkeyInput from './components/HotkeyInput.vue'
 
@@ -16,6 +18,111 @@ const fastPanelTriggerType = ref('Ctrl')
 const autoLaunchEnable = ref(false)
 const dataRoot = ref('')
 const dataRootDefault = ref('')
+const cliStatus = ref<Awaited<ReturnType<typeof window.$mapi.app.cliStatus>> | null>(null)
+const cliAction = ref<'install' | 'uninstall' | null>(null)
+const cliBusy = computed(() => cliAction.value !== null)
+
+const collapseHome = (value: string) => {
+    if (!value) return ''
+    try {
+        const home = focusany.getPath('home')
+        if (home && value.startsWith(home)) {
+            return `~${value.slice(home.length)}`
+        }
+    } catch {}
+    return value
+}
+
+const cliStatusText = computed(() => {
+    const status = cliStatus.value
+    if (!status) return ''
+    if (!status.binaryPath) return t('setting.cliNoBinary')
+    if (!status.supported) {
+        return status.message === 'appimage' ? t('setting.cliAppImage') : t('setting.cliTempLocation')
+    }
+    if (status.installed) return t('setting.cliInstalled')
+    if (status.conflict) return t('setting.cliConflict', { path: collapseHome(status.linkPath || '') })
+    if (status.broken) return t('setting.cliBroken')
+    return t('setting.cliNotInstalled')
+})
+
+const cliPathDisplay = computed(() => {
+    const status = cliStatus.value
+    if (!status) return ''
+    if (status.linkPath) return collapseHome(status.linkPath)
+    if (status.supported && status.binaryPath && status.installDir) {
+        return collapseHome(`${status.installDir}${isWindows ? '\\focusany.exe' : '/focusany'}`)
+    }
+    return ''
+})
+
+const cliShowLinkHint = computed(() => {
+    const status = cliStatus.value
+    return !!status && !status.installed && !status.conflict && !!status.binaryPath && status.supported
+})
+
+const cliInstallPrimary = computed(() => {
+    const status = cliStatus.value
+    return !status?.installed || status?.broken || status?.conflict
+})
+
+const cliPathLine = computed(() => {
+    const dir = cliStatus.value?.installDir
+    return dir ? `export PATH="${dir}:$PATH"` : ''
+})
+
+const doLoadCli = async () => {
+    try {
+        cliStatus.value = await window.$mapi.app.cliStatus()
+    } catch (error) {
+        cliStatus.value = null
+    }
+}
+
+const doCliInstall = async () => {
+    if (cliBusy.value || !cliStatus.value?.supported || !cliStatus.value?.binaryPath) {
+        return
+    }
+    if (cliStatus.value?.conflict) {
+        await Dialog.confirm(t('setting.cliOverwriteConfirm', { path: collapseHome(cliStatus.value.linkPath || '') }))
+    }
+    cliAction.value = 'install'
+    try {
+        const res = await window.$mapi.app.cliInstall({ overwrite: true })
+        cliStatus.value = res
+        if (res.installed && res.linkPath) {
+            Dialog.tipSuccess(t('setting.cliInstallSuccess', { path: collapseHome(res.linkPath) }))
+        } else {
+            Dialog.tipError(
+                res.conflict
+                    ? t('setting.cliConflict', { path: collapseHome(res.linkPath || '') })
+                    : cliStatusText.value,
+            )
+        }
+    } catch (error) {
+        Dialog.tipError((error as Error).message || String(error))
+    }
+    cliAction.value = null
+}
+
+const doCliUninstall = async () => {
+    if (cliBusy.value) {
+        return
+    }
+    cliAction.value = 'uninstall'
+    try {
+        const res = await window.$mapi.app.cliUninstall()
+        cliStatus.value = res
+        Dialog.tipSuccess(t('setting.cliUninstallSuccess'))
+    } catch (error) {
+        Dialog.tipError((error as Error).message || String(error))
+    }
+    cliAction.value = null
+}
+
+const doCopyCliPath = async () => {
+    await doCopy(cliPathLine.value)
+}
 
 // 实际生效的数据根目录与默认目录不一致时，提示用户自定义存储位置
 const dataRootCustom = computed(() => {
@@ -40,9 +147,29 @@ onMounted(async () => {
         dataRootDefault: dataRootDefault.value,
         custom: dataRootCustom.value,
     }))
+    testActionSet('systemSetting.cliStatus', async (option?: { dir?: string }) => {
+        cliStatus.value = await window.$mapi.app.cliStatus(option)
+        return toRaw(cliStatus.value)
+    })
+    testActionSet('systemSetting.cliInstall', async (option?: { dir?: string; overwrite?: boolean }) => {
+        cliStatus.value = await window.$mapi.app.cliInstall(option)
+        return toRaw(cliStatus.value)
+    })
+    testActionSet('systemSetting.cliUninstall', async (option?: { dir?: string }) => {
+        cliStatus.value = await window.$mapi.app.cliUninstall(option)
+        return toRaw(cliStatus.value)
+    })
+    // 状态查询会探测登录 shell 的 PATH，放到最后异步执行，不阻塞页面挂载
+    doLoadCli()
 })
 onUnmounted(() => {
-    testActionUnset(['systemSetting.loaded', 'systemSetting.dataRoot'])
+    testActionUnset([
+        'systemSetting.loaded',
+        'systemSetting.dataRoot',
+        'systemSetting.cliStatus',
+        'systemSetting.cliInstall',
+        'systemSetting.cliUninstall',
+    ])
 })
 
 const onManagerConfigChange = async (key: string, value: any) => {
@@ -166,6 +293,50 @@ const onManagerConfigChange = async (key: string, value: any) => {
                             :value="manager.configGet('detachWindowTrigger', null)"
                             @change="manager.onConfigChange('detachWindowTrigger', $event)"
                         />
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-start mb-6 gap-y-3">
+                    <div class="flex-grow min-w-48 pr-4">
+                        <div>{{ $t('setting.commandLine') }}</div>
+                        <div class="text-sm text-gray-700 dark:text-gray-200 mt-1">{{ cliStatusText }}</div>
+                        <div
+                            v-if="cliPathDisplay"
+                            class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 break-all font-mono"
+                            :title="cliPathDisplay"
+                        >
+                            <span v-if="cliShowLinkHint">{{ $t('setting.cliWillLinkTo') }} </span>{{ cliPathDisplay }}
+                        </div>
+                        <div v-if="cliStatus?.installDir && !cliStatus?.dirInPath" class="mt-2">
+                            <a-alert type="warning">
+                                <template #title>{{ $t('setting.cliNotInPath') }}</template>
+                                <div class="flex items-center mt-1">
+                                    <div class="flex-grow break-all font-mono text-xs">{{ cliPathLine }}</div>
+                                    <a-button type="text" @click="doCopyCliPath">{{ $t('common.copy') }}</a-button>
+                                </div>
+                            </a-alert>
+                        </div>
+                        <div v-if="cliStatus?.pathUpdated" class="text-xs text-gray-500 mt-1">
+                            {{ $t('setting.cliPathUpdated') }}
+                        </div>
+                    </div>
+                    <div class="flex items-center flex-shrink-0 ml-auto">
+                        <a-button
+                            v-if="cliStatus?.installed"
+                            :loading="cliAction === 'uninstall'"
+                            :disabled="cliAction === 'install'"
+                            @click="doCliUninstall"
+                        >
+                            {{ $t('setting.cliUninstall') }}
+                        </a-button>
+                        <a-button
+                            :type="cliInstallPrimary ? 'primary' : 'secondary'"
+                            class="ml-2"
+                            :loading="cliAction === 'install'"
+                            :disabled="!cliStatus?.supported || !cliStatus?.binaryPath || cliAction === 'uninstall'"
+                            @click="doCliInstall"
+                        >
+                            {{ cliStatus?.installed ? $t('setting.cliReinstall') : $t('setting.cliInstall') }}
+                        </a-button>
                     </div>
                 </div>
             </div>

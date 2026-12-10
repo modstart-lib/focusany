@@ -208,6 +208,10 @@ export type ActionRecord = {
         // type = view
         showFastPanel?: boolean
         showMainPanel?: boolean
+        // type = code (list): open the native list as soon as the match rule hits
+        autoOpen?: boolean
+        // type = code (list): keep the current input when the list opens
+        keepSearch?: boolean
     }
 
     type?: ActionTypeEnum

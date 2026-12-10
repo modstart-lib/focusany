@@ -134,6 +134,18 @@ const getBuildInfo = async () => {
     return ipcRenderer.invoke('app:getBuildInfo')
 }
 
+const cliStatus = async (option?: { dir?: string }) => {
+    return ipcRenderer.invoke('app:cliStatus', option)
+}
+
+const cliInstall = async (option?: { dir?: string; overwrite?: boolean }) => {
+    return ipcRenderer.invoke('app:cliInstall', option)
+}
+
+const cliUninstall = async (option?: { dir?: string }) => {
+    return ipcRenderer.invoke('app:cliUninstall', option)
+}
+
 const collect = async (options?: {}) => {
     return ipcRenderer.invoke('app:collect', options)
 }
@@ -177,6 +189,9 @@ export const AppsRender = {
     setupOpen,
     setupIsOk,
     getBuildInfo,
+    cliStatus,
+    cliInstall,
+    cliUninstall,
     collect,
     setAutoLaunch,
     getAutoLaunch,

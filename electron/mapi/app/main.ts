@@ -10,6 +10,7 @@ import { AppRuntime } from '../env'
 import { Events } from '../event/main'
 import { Files } from '../file/main'
 import Apps from './index'
+import { cliInstall, cliStatus, cliUninstall } from './cli'
 import { AppPosition } from './lib/position'
 import { makeLoading } from './loading'
 import { SetupMain } from './setup'
@@ -457,6 +458,18 @@ const getAutoLaunch = async (options?: {}) => {
 
 ipcMain.handle('app:getAutoLaunch', async (event, options?: {}) => {
     return getAutoLaunch(options)
+})
+
+ipcMain.handle('app:cliStatus', async (event, option?: { dir?: string }) => {
+    return cliStatus(option)
+})
+
+ipcMain.handle('app:cliInstall', async (event, option?: { dir?: string; overwrite?: boolean }) => {
+    return cliInstall(option)
+})
+
+ipcMain.handle('app:cliUninstall', async (event, option?: { dir?: string }) => {
+    return cliUninstall(option)
 })
 
 export default {
