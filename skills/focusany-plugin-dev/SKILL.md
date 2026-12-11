@@ -1,5 +1,5 @@
 ---
-name: focusany-plugin
+name: focusany-plugin-dev
 description: Work with FocusAny plugins on Windows, macOS and Linux — import an AI-made HTML or built directory as a plugin, manage installed plugins, develop a new plugin from scratch, package and publish it. Use when the user says "把这个做成 FocusAny 插件"、"管理 FocusAny 插件"、"开发一个 FocusAny 插件"、"打包/发布插件" or asks to run a local web tool from FocusAny.
 ---
 

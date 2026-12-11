@@ -121,14 +121,16 @@ export const Manager = {
         return null
     },
     async listPlugin() {
-        plugins = [...(await ManagerSystem.list()), ...(await ManagerPlugin.list())]
         const customActions = await ManagerConfig.getCustomAction()
-        for (const p of plugins) {
-            if (!(p.name in customActions)) {
-                continue
+        // ManagerPlugin.list() returns memoized records: never mutate them in place,
+        // otherwise every read stacks one more copy of the custom actions.
+        plugins = [...(await ManagerSystem.list()), ...(await ManagerPlugin.list())].map((p) => {
+            const custom = customActions[p.name]
+            if (!custom || !custom.length) {
+                return p
             }
-            p.actions = p.actions.concat(customActions[p.name])
-        }
+            return {...p, actions: [...(p.actions || []), ...custom]}
+        })
         return plugins
     },
     async listAction(request?: SearchRequest) {

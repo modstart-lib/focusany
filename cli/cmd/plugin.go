@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"focusany-cli/internal"
 
@@ -643,11 +644,12 @@ var (
 var pluginSmokeCmd = &cobra.Command{
 	Use:   "smoke <dir-or-name>",
 	Short: "Smoke-test a plugin: install if needed, launch, verify MCP tools, cleanup",
-	Long: "Install the plugin directory (if not installed), launch it, list its MCP tools, " +
-		"optionally call one tool, then uninstall unless --keep is given.\n\n" +
+	Long: "Install the plugin directory (if not installed), launch it, wait for its " +
+		"window to finish loading, list its MCP tools, optionally call one tool, then " +
+		"close the window and uninstall unless --keep is given.\n\n" +
 		"Examples:\n" +
 		"  focusany plugin smoke ./my-plugin\n" +
-		"  focusany plugin smoke ./my-plugin --call my.tool '{\"a\":1}'\n" +
+		"  focusany plugin smoke ./my-plugin --call my.tool --args '{\"a\":1}'\n" +
 		"  focusany plugin smoke BentoSlides --keep",
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -699,6 +701,11 @@ var pluginSmokeCmd = &cobra.Command{
 		cleanup := !pluginSmokeKeep && !wasInstalled
 		defer func() {
 			if cleanup {
+				// Close the window and let it go away before deleting the plugin
+				// files: uninstalling a still-loading window deletes preload.cjs
+				// underneath it and leaves a bogus Load.Error-preload-error in the
+				// plugin log (which then makes `focusany doctor` report errors).
+				closePluginWindows(cfg, name, 5*time.Second)
 				if _, err := internal.DoRequest(cfg, "POST", "/api/plugin/uninstall", map[string]any{"name": name}); err == nil {
 					fmt.Printf("cleaned up: uninstalled %s\n", name)
 				}
@@ -712,7 +719,13 @@ var pluginSmokeCmd = &cobra.Command{
 		} else if code, _ := result["code"].(float64); code != 0 {
 			return fmt.Errorf("run failed: %v", result["msg"])
 		}
-		fmt.Println("launched (window should be visible)")
+		// wait until the window finished loading (document.readyState=complete)
+		// before verifying, so the run is checked against a loaded window
+		if waitPluginWindowsReady(cfg, name, 15*time.Second) {
+			fmt.Println("launched (window ready)")
+		} else {
+			fmt.Println("launched (window still loading)")
+		}
 
 		// list MCP tools
 		tools, err := listMcpTools()
@@ -759,6 +772,92 @@ func isInstalled(cfg *internal.AuthConfig, name string) bool {
 		}
 	}
 	return false
+}
+
+// installedPluginNames returns the set of installed plugin names.
+func installedPluginNames(cfg *internal.AuthConfig) (map[string]bool, error) {
+	result, err := internal.DoRequest(cfg, "GET", "/api/plugin/list", nil)
+	if err != nil {
+		return nil, err
+	}
+	data, _ := result["data"].(map[string]any)
+	list, _ := data["list"].([]any)
+	names := make(map[string]bool, len(list))
+	for _, p := range list {
+		if pm, ok := p.(map[string]any); ok {
+			names[fmt.Sprintf("%v", pm["name"])] = true
+		}
+	}
+	return names, nil
+}
+
+// pluginWindowStates returns the window list of a plugin: one "readyState"
+// string per open window ("" when the state could not be read).
+func pluginWindowStates(cfg *internal.AuthConfig, name string) ([]string, error) {
+	result, err := internal.DoRequest(cfg, "POST", "/api/plugin/window-list", map[string]any{"name": name})
+	if err != nil {
+		return nil, err
+	}
+	data, _ := result["data"].(map[string]any)
+	list, _ := data["list"].([]any)
+	states := make([]string, 0, len(list))
+	for _, it := range list {
+		wm, _ := it.(map[string]any)
+		if wm == nil {
+			continue
+		}
+		states = append(states, fmt.Sprintf("%v", wm["readyState"]))
+	}
+	return states, nil
+}
+
+// waitPluginWindowsReady waits until every open window of the plugin reports
+// document.readyState=complete. Returns false when the timeout expired, or when
+// no window appeared at all within 3s (a headless plugin has nothing to wait
+// for, so the smoke test is not slowed down by such plugins).
+func waitPluginWindowsReady(cfg *internal.AuthConfig, name string, timeout time.Duration) bool {
+	start := time.Now()
+	deadline := start.Add(timeout)
+	for {
+		states, err := pluginWindowStates(cfg, name)
+		if err == nil {
+			if len(states) > 0 {
+				ready := true
+				for _, s := range states {
+					if s != "complete" {
+						ready = false
+						break
+					}
+				}
+				if ready {
+					return true
+				}
+			} else if time.Since(start) > 3*time.Second {
+				return false
+			}
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// closePluginWindows closes every window/view of the plugin and waits until the
+// window list is empty (or the timeout expires).
+func closePluginWindows(cfg *internal.AuthConfig, name string, timeout time.Duration) {
+	_, _ = internal.DoRequest(cfg, "POST", "/api/plugin/close", map[string]any{"name": name})
+	deadline := time.Now().Add(timeout)
+	for {
+		states, err := pluginWindowStates(cfg, name)
+		if err == nil && len(states) == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 func listMcpTools() ([]string, error) {

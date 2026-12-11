@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"net/url"
+	"strings"
 
 	"focusany-cli/internal"
 
@@ -43,11 +44,21 @@ var pluginImportCmd = &cobra.Command{
 	Long: "Copy an AI-made HTML file or built front-end directory into FocusAny's " +
 		"plugin directory, generate config.json / content.md / release.md and " +
 		"install it as a normal directory plugin. Supports local HTML, built " +
-		"directories, ZIP files and http(s) URLs.",
+		"directories, ZIP files and http(s) URLs.\n\n" +
+		"Local paths are resolved against the current shell directory; absolute " +
+		"paths and http(s) URLs are used as-is.\n\n" +
+		"Examples:\n" +
+		"  focusany plugin import ./dist\n" +
+		"  focusany plugin import ~/demo/pkg.zip --title \"导入测试\"\n" +
+		"  focusany plugin import https://example.com/pkg.zip --no-open",
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		target, err := resolveImportTarget(args[0])
+		if err != nil {
+			return err
+		}
 		body := map[string]any{
-			"path":    args[0],
+			"path":    target,
 			"install": !pluginImportNoInstall,
 			"open":    !pluginImportNoOpen,
 		}
@@ -56,6 +67,18 @@ var pluginImportCmd = &cobra.Command{
 		}
 		return pluginImportRequest("POST", "/api/plugin/import", body)
 	},
+}
+
+// resolveImportTarget turns a local path into an absolute one. The desktop app
+// resolves relative paths against its own working directory (which is the
+// app's install dir, not the shell's), so a relative path must be made absolute
+// here — the same rule `plugin context` / `plugin install` follow. http(s) URLs
+// are remote sources and are passed through untouched.
+func resolveImportTarget(target string) (string, error) {
+	if strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://") {
+		return target, nil
+	}
+	return internal.AbsPath(target)
 }
 
 var pluginContextCmd = &cobra.Command{

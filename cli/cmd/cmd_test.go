@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -363,5 +364,125 @@ func TestSkillRejectsArgs(t *testing.T) {
 	}
 	if err := skillCmd.Args(skillCmd, []string{}); err != nil {
 		t.Fatalf("skill with no args should be accepted: %v", err)
+	}
+}
+
+// --- plugin import path resolution (F04) ------------------------------------
+
+func TestResolveImportTargetRelativePathUsesShellCwd(t *testing.T) {
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := resolveImportTarget("pkg.zip")
+	if err != nil {
+		t.Fatalf("resolveImportTarget failed: %v", err)
+	}
+	want := filepath.Join(wd, "pkg.zip")
+	if got != want {
+		t.Fatalf("relative path should resolve against the shell cwd: got %q, want %q", got, want)
+	}
+}
+
+func TestResolveImportTargetKeepsURL(t *testing.T) {
+	for _, url := range []string{"https://example.com/pkg.zip", "http://example.com/pkg.zip"} {
+		got, err := resolveImportTarget(url)
+		if err != nil {
+			t.Fatalf("resolveImportTarget(%q) failed: %v", url, err)
+		}
+		if got != url {
+			t.Fatalf("URL should be passed through: got %q, want %q", got, url)
+		}
+	}
+}
+
+func TestResolveImportTargetExpandsHome(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := resolveImportTarget("~/pkg.zip")
+	if err != nil {
+		t.Fatalf("resolveImportTarget failed: %v", err)
+	}
+	if got != filepath.Join(home, "pkg.zip") {
+		t.Fatalf("~ should be expanded: got %q", got)
+	}
+}
+
+// --- mcp call argument validation (F21 A) -----------------------------------
+
+func TestValidateMcpCallArgs(t *testing.T) {
+	if err := validateMcpCallArgs("FileSearch", "filesearch.search"); err != nil {
+		t.Fatalf("a normal call should pass: %v", err)
+	}
+	if err := validateMcpCallArgs("Bento", "bento.new_deck"); err != nil {
+		t.Fatalf("a normal call should pass: %v", err)
+	}
+	// the JSON passed as the tool name is the shape that used to leave host ERRORs
+	err := validateMcpCallArgs("FileSearch", `{"query":"a"}`)
+	if err == nil {
+		t.Fatal("JSON in the tool name position should be rejected")
+	}
+	if !strings.Contains(err.Error(), "usage: focusany mcp call") {
+		t.Fatalf("error should carry the usage line, got %v", err)
+	}
+	if err := validateMcpCallArgs("FileSearch-filesearch.search", "x"); err != nil {
+		t.Fatalf("a dashed plugin name is not rejected here (resolved later): %v", err)
+	}
+}
+
+func TestSplitToolDisplayName(t *testing.T) {
+	installed := map[string]bool{"FileSearch": true, "Bento": true}
+	plugin, tool, ok := splitToolDisplayName("FileSearch-filesearch.search", installed)
+	if !ok || plugin != "FileSearch" || tool != "filesearch.search" {
+		t.Fatalf("expected FileSearch/filesearch.search, got %q/%q ok=%v", plugin, tool, ok)
+	}
+	if _, _, ok := splitToolDisplayName("FileSearch", installed); ok {
+		t.Fatal("an installed plugin name must not be split")
+	}
+	if _, _, ok := splitToolDisplayName("Unknown-tool", installed); ok {
+		t.Fatal("an unknown prefix must not be split")
+	}
+}
+
+// --- log --plugin with no log file (F06) ------------------------------------
+
+func TestLogPluginWithoutLogFileIsNotAnError(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("FOCUSANY_DATA_ROOT", dir)
+	oldPlugin, oldLines, oldFollow, oldDate, oldLevel, oldList := logPlugin, logLines, logFollow, logDate, logLevel, logList
+	defer func() {
+		logPlugin, logLines, logFollow, logDate, logLevel, logList = oldPlugin, oldLines, oldFollow, oldDate, oldLevel, oldList
+	}()
+	logPlugin, logLines, logFollow, logDate, logLevel, logList = "NoSuchPlugin", 5, false, "", "", false
+
+	output := captureStdout(func() {
+		if err := logCmd.RunE(logCmd, []string{}); err != nil {
+			t.Fatalf("a missing plugin log should not be an error: %v", err)
+		}
+	})
+	if !strings.Contains(output, "no logs for plugin NoSuchPlugin") {
+		t.Fatalf("output should explain the plugin has no logs, got %q", output)
+	}
+	if !strings.Contains(output, "focusany log") {
+		t.Fatalf("output should point at the main log, got %q", output)
+	}
+}
+
+// --- doctor: ignore logs of uninstalled plugins (F21 B) ---------------------
+
+func TestPluginLogPluginName(t *testing.T) {
+	cases := map[string]string{
+		"Plugin_FileSearch_20261210.log": "FileSearch",
+		"Plugin_my_plugin_20261210.log":  "my_plugin",
+		"Plugin_Demo.log":                "",
+		"log_20261210.log":               "",
+		"Plugin_X_2026-12-10.log":        "",
+	}
+	for in, want := range cases {
+		if got := pluginLogPluginName(in); got != want {
+			t.Fatalf("pluginLogPluginName(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

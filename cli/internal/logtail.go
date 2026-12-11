@@ -36,7 +36,7 @@ func LogFileName(logDir, plugin, date string) (string, error) {
 	}
 	p := filepath.Join(logDir, name)
 	if _, err := os.Stat(p); err != nil {
-		return "", fmt.Errorf("log file not found: %s (dataRoot=%s)", p, logDir)
+		return "", fmt.Errorf("log file not found: %s (logDir=%s): %w", p, logDir, os.ErrNotExist)
 	}
 	return p, nil
 }

@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -11,12 +13,12 @@ import (
 )
 
 var (
-	logLines    int
-	logFollow   bool
-	logPlugin   string
-	logDate     string
-	logLevel    string
-	logList     bool
+	logLines  int
+	logFollow bool
+	logPlugin string
+	logDate   string
+	logLevel  string
+	logList   bool
 )
 
 var logCmd = &cobra.Command{
@@ -47,6 +49,12 @@ var logCmd = &cobra.Command{
 
 		path, err := internal.LogFileName(logDir, logPlugin, normalizeDate(logDate))
 		if err != nil {
+			// A plugin that has not logged anything yet is not an error: say so
+			// and point at the main log instead of exiting non-zero.
+			if logPlugin != "" && errors.Is(err, os.ErrNotExist) {
+				printNoPluginLog(logPlugin, normalizeDate(logDate))
+				return nil
+			}
 			return err
 		}
 		lines, err := internal.TailLines(path, logLines)
@@ -103,4 +111,15 @@ func normalizeDate(d string) string {
 		return ""
 	}
 	return strings.ReplaceAll(d, "-", "")
+}
+
+// printNoPluginLog tells the user a plugin has no log for that date, and where
+// to look next. Empty result, exit code 0.
+func printNoPluginLog(plugin, date string) {
+	if date == "" {
+		date = time.Now().Format("20060102")
+	}
+	fmt.Printf("(no logs for plugin %s on %s — it has not logged anything that day)\n", plugin, date)
+	fmt.Println("try: focusany log              (main FocusAny log)")
+	fmt.Println("     focusany log --list      (plugin logs that do exist)")
 }

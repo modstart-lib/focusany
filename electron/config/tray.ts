@@ -1,9 +1,9 @@
-import { app, Menu, shell, Tray } from 'electron'
+import { app, Menu, nativeTheme, shell, Tray } from 'electron'
 import { trayPath } from './icon'
 import { AppRuntime } from '../mapi/env'
 import { AppConfig } from '../../src/config'
 import { t } from './lang'
-import { isMac, isWin } from '../lib/env'
+import { isLinux, isMac } from '../lib/env'
 import { AppsMain } from '../mapi/app/main'
 
 let tray = null
@@ -23,6 +23,26 @@ const hideApp = () => {
 const quitApp = () => {
     ;(app as any).forceQuit = true
     app.quit()
+}
+
+// Windows / Linux draw the icon as-is, so it must follow the panel behind it.
+const isDarkPanel = (): boolean => {
+    // Ubuntu's shell theme paints the top bar #131313 in light and dark appearance
+    // alike (its light stylesheet overrides #panel with #131313 !important), so the
+    // panel color there cannot be read from nativeTheme.
+    if (isLinux) {
+        const desktops = (process.env.XDG_CURRENT_DESKTOP || '').toLowerCase().split(':')
+        if (desktops.includes('ubuntu')) {
+            return true
+        }
+    }
+    return nativeTheme.shouldUseDarkColors
+}
+
+const syncTrayImage = () => {
+    if (tray && !tray.isDestroyed()) {
+        tray.setImage(trayPath(isDarkPanel()))
+    }
 }
 
 const ready = () => {
@@ -73,8 +93,9 @@ const ready = () => {
             },
         },
     ])
-    tray = new Tray(trayPath)
+    tray = new Tray(trayPath(isDarkPanel()))
     tray.setToolTip(AppConfig.name)
+    nativeTheme.on('updated', syncTrayImage)
     tray.on('click', () => {
         showApp()
     })

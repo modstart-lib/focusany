@@ -97,26 +97,24 @@ var doctorCmd = &cobra.Command{
 		}
 
 		// 5. plugins
+		installed := map[string]bool{}
+		pluginListKnown := false
 		if auth != nil {
 			if result, err := internal.DoRequest(auth, "GET", "/api/plugin/list", nil); err == nil {
 				if data, ok := result["data"].(map[string]any); ok {
 					if list, ok := data["list"].([]any); ok {
+						pluginListKnown = true
 						var names []string
 						for _, p := range list {
 							if pm, ok := p.(map[string]any); ok {
-								names = append(names, fmt.Sprintf("%v", pm["name"]))
+								n := fmt.Sprintf("%v", pm["name"])
+								names = append(names, n)
+								installed[n] = true
 							}
 						}
 						pass("plugins", fmt.Sprintf("%d installed: %s", len(names), strings.Join(names, ", ")))
 						for _, want := range []string{"BentoSlides"} {
-							found := false
-							for _, n := range names {
-								if n == want {
-									found = true
-									break
-								}
-							}
-							if !found {
+							if !installed[want] {
 								warn("plugin "+want, "not installed")
 							}
 						}
@@ -126,11 +124,18 @@ var doctorCmd = &cobra.Command{
 		}
 
 		// 6. plugin logs — any ERROR recently?
+		// Logs of plugins that are not installed any more are leftovers (a smoke
+		// test, an uninstall): they cannot be acted upon, so they are not errors.
 		if logDir, err := internal.LogDir(); err == nil {
 			entries, _ := os.ReadDir(logDir)
 			var recentErr []string
+			skipped := 0
 			for _, e := range entries {
 				if !strings.HasPrefix(e.Name(), "Plugin_") || !strings.HasSuffix(e.Name(), ".log") {
+					continue
+				}
+				if pluginListKnown && !installed[pluginLogPluginName(e.Name())] {
+					skipped++
 					continue
 				}
 				info, _ := e.Info()
@@ -159,7 +164,11 @@ var doctorCmd = &cobra.Command{
 				}
 			}
 			if len(recentErr) == 0 {
-				pass("plugin logs", "no ERROR in recent plugin logs")
+				detail := "no ERROR in recent plugin logs"
+				if skipped > 0 {
+					detail += fmt.Sprintf(" (%d log file(s) of uninstalled plugins ignored)", skipped)
+				}
+				pass("plugin logs", detail)
 			} else {
 				warn("plugin logs", strings.Join(recentErr, "; "))
 			}
@@ -176,4 +185,27 @@ var doctorCmd = &cobra.Command{
 
 func init() {
 	rootCmd.AddCommand(doctorCmd)
+}
+
+// pluginLogPluginName extracts the plugin name from a log file name
+// (Plugin_<Name>_YYYYMMDD.log → <Name>); "" when the name does not match.
+func pluginLogPluginName(fileName string) string {
+	if !strings.HasPrefix(fileName, "Plugin_") || !strings.HasSuffix(fileName, ".log") {
+		return ""
+	}
+	rest := strings.TrimSuffix(strings.TrimPrefix(fileName, "Plugin_"), ".log")
+	i := strings.LastIndex(rest, "_")
+	if i <= 0 {
+		return ""
+	}
+	date := rest[i+1:]
+	if len(date) != 8 {
+		return ""
+	}
+	for _, c := range date {
+		if c < '0' || c > '9' {
+			return ""
+		}
+	}
+	return rest[:i]
 }
