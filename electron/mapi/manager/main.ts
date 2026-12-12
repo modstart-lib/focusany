@@ -25,11 +25,14 @@ import { ManagerSystemPluginFile } from './system/plugin/file'
 import { ManagerPluginStore } from './system/plugin/store/index'
 import { PluginContext, SearchQuery } from './type'
 import { ManagerWindow } from './window'
+import { safeSend } from './lib/ipc'
+import { RuntimeHost } from './runtime/dialog'
 
 const init = () => {
     ManagerClipboard.init().then()
     ManagerEditor.init().then()
     PluginHttp.init().then()
+    RuntimeHost.init()
 }
 
 const ready = async () => {
@@ -107,17 +110,39 @@ ipcMain.handle('manager:listPlugin', async (event, option?: {}) => {
     return await Manager.listPlugin()
 })
 
-ipcMain.handle('manager:installPlugin', async (event, fileOrPath: string, option?: {}) => {
-    return await ManagerPlugin.installFromFileOrDir(fileOrPath)
+ipcMain.handle('manager:installPlugin', async (event, fileOrPath: string, option?: {upgrade?: boolean}) => {
+    return await ManagerPlugin.installFromFileOrDir(fileOrPath, null, {
+        upgrade: !!option?.upgrade,
+        sourceFile: fileOrPath,
+    })
 })
 
 ipcMain.handle('manager:refreshInstallPlugin', async (event, pluginName: string, option?: {}) => {
     return await ManagerPlugin.refreshInstall(pluginName)
 })
 
-ipcMain.handle('manager:uninstallPlugin', async (event, pluginName: string, option?: {}) => {
-    // console.log('manager:uninstallPlugin', pluginName)
-    return await ManagerPlugin.uninstall(pluginName)
+ipcMain.handle('manager:uninstallPlugin', async (event, pluginName: string, option?: {deleteData?: boolean}) => {
+    return await ManagerPlugin.uninstall(pluginName, { deleteData: !!option?.deleteData })
+})
+
+ipcMain.handle('manager:setPluginEnabled', async (event, pluginName: string, enabled: boolean) => {
+    return await ManagerPlugin.setEnabled(pluginName, enabled)
+})
+
+ipcMain.handle('manager:cleanPluginData', async (event, pluginName: string) => {
+    return await ManagerPlugin.cleanData(pluginName)
+})
+
+ipcMain.handle('manager:listPluginData', async () => {
+    return await ManagerPlugin.listData()
+})
+
+ipcMain.handle('manager:pluginDataInfo', async (event, pluginName: string) => {
+    return await ManagerPlugin.dataInfo(pluginName)
+})
+
+ipcMain.handle('manager:inspectPluginPackage', async (event, file: string) => {
+    return await ManagerPlugin.inspectPackage(file)
 })
 
 ipcMain.handle('manager:getPluginInstalledVersion', async (event, pluginName: string, option?: {}) => {
@@ -412,6 +437,54 @@ ipcMain.handle('test:evaluateMainPluginView', async (event, script: string) => {
     return ManagerWindow.testEvaluateMainPluginView(script)
 })
 
+/**
+ * 按插件名称在其「当前窗口」里求值（分离窗口 / 内嵌视图 / 主窗口内视图都支持）。
+ * 供自动化工具（scripts/ui-shot.ts）驱动插件界面，等待页面就绪后执行，返回 {type, result}。
+ */
+ipcMain.handle('test:evalPluginViewByName', async (event, pluginName: string, script: string) => {
+    return ManagerWindow.eval(pluginName, script)
+})
+
+/** 插件所在窗口的尺寸（分离窗口 → 该窗口；内嵌 → 主窗口） */
+ipcMain.handle('test:pluginWindowBounds', async (event, pluginName: string) => {
+    const found = ManagerWindow.findPluginWindows(pluginName)
+    if (!found.length) throw new Error(`PluginWindowNotFound: ${pluginName}`)
+    const win = found[0].win || AppRuntime.mainWindow
+    if (!win || win.isDestroyed()) throw new Error(`PluginWindowDestroyed: ${pluginName}`)
+    const b = win.getBounds()
+    return { x: b.x, y: b.y, width: b.width, height: b.height, visible: win.isVisible(), type: found[0].type }
+})
+
+/** 显示 / 隐藏插件所在窗口（截图工具用：启动器打开插件后自身是隐藏的，隐藏窗口 capturePage 会一直等帧） */
+ipcMain.handle('test:pluginWindowShow', async (event, pluginName: string, visible: boolean) => {
+    const found = ManagerWindow.findPluginWindows(pluginName)
+    if (!found.length) throw new Error(`PluginWindowNotFound: ${pluginName}`)
+    const win = found[0].win || AppRuntime.mainWindow
+    if (!win || win.isDestroyed()) throw new Error(`PluginWindowDestroyed: ${pluginName}`)
+    if (visible) {
+        win.show()
+        win.focus()
+    } else {
+        win.hide()
+    }
+    return win.isVisible()
+})
+
+/** 调整插件所在窗口的尺寸（截图工具用：临时放大 → 截完还原） */
+ipcMain.handle('test:pluginWindowSetSize', async (event, pluginName: string, width: number, height: number) => {
+    const found = ManagerWindow.findPluginWindows(pluginName)
+    if (!found.length) throw new Error(`PluginWindowNotFound: ${pluginName}`)
+    const win = found[0].win || AppRuntime.mainWindow
+    if (!win || win.isDestroyed()) throw new Error(`PluginWindowDestroyed: ${pluginName}`)
+    const b = win.getBounds()
+    const wasResizable = win.isResizable()
+    if (!wasResizable) win.setResizable(true)
+    win.setBounds({ x: b.x, y: b.y, width, height })
+    if (!wasResizable) win.setResizable(false)
+    const after = win.getBounds()
+    return { width: after.width, height: after.height }
+})
+
 /** 按插件名称截取其 BrowserView 内容（支持主窗口和分离窗口中的插件） */
 ipcMain.handle('test:capturePluginViewByName', async (event, pluginName: string) => {
     const views = ManagerWindow.listBrowserViews()
@@ -586,19 +659,51 @@ const getViewByEvent = (event) => {
             }
         } catch (e) {}
     }
+    if (view && !view._plugin) {
+        view = null
+    }
     return view
 }
 
+const VIEW_NOT_FOUND = 'PluginViewNotFound'
+
+const viewNotFoundError = (): Error => {
+    const error: any = new Error(`${VIEW_NOT_FOUND}: 找不到调用来源对应的插件视图（窗口可能已经关闭或重载）`)
+    error.code = VIEW_NOT_FOUND
+    return error
+}
+
+/** 后端事件失败时的回执：页面侧据此区分「失败」与「空结果」 */
+const backendErrorResult = (e: any) => {
+    const raw = (e && e.message) || String(e)
+    // 后端约定用「错误码: 中文说明」的 message；没有 code 属性时从 message 里取
+    const matched = raw.match(/^([A-Za-z][A-Za-z0-9_.]{2,}):/)
+    const code = (e && e.code) || (matched && matched[1]) || 'BackendError'
+    const message = raw.startsWith(`${code}:`) ? raw.slice(code.length + 1).trim() : raw
+    return { __focusanyError: { code, message } }
+}
+
 ipcMain.on('FocusAny.Event', async (_event, payload: any) => {
-    const view = getViewByEvent(_event)
     const { id, event, data } = payload
+    const reply = (result: any) => {
+        safeSend(_event.sender, `FocusAny.Event.${id}`, result)
+    }
     // console.log('FocusAny.Event', {id, event, data, view})
+    const view = getViewByEvent(_event)
+    if (!view) {
+        reply(backendErrorResult(viewNotFoundError()))
+        return
+    }
     const plugin = view._plugin
-    const result = await ManagerBackend.run(plugin, 'event', event, data, {
-        rejectIfError: true,
-    })
-    const resultEvent = `FocusAny.Event.${id}`
-    view.webContents.send(resultEvent, result)
+    try {
+        const result = await ManagerBackend.run(plugin, 'event', event, data, {
+            rejectIfError: true,
+        })
+        reply(result)
+    } catch (e) {
+        PluginLog.error(plugin.name, `ApiError.event.${event}`, { error: '' + e, data })
+        reply(backendErrorResult(e))
+    }
 })
 
 ipcMain.on(
@@ -610,26 +715,48 @@ ipcMain.on(
             data: any
         },
     ) => {
-        const view = getViewByEvent(event)
         const { type, data } = payload
-        const result = ManagerPluginEvent[type](view, data)
-        // Clipboard getters answer from the main-process snapshot and must reply
-        // synchronously, otherwise ipcRenderer.sendSync receives undefined.
-        if (!result || typeof result.then !== 'function') {
-            event.returnValue = result
+        const view = getViewByEvent(event)
+        // 页面可能在请求途中被销毁（插件窗口关闭/重载）：此时不能再写 returnValue，
+        // 否则会抛 Render frame was disposed，并变成主进程未处理拒绝
+        const reply = (result: any) => {
+            try {
+                if (!event.sender.isDestroyed()) {
+                    event.returnValue = result
+                }
+            } catch {}
+        }
+        if (!view) {
+            reply(viewNotFoundError())
             return
         }
-        result
-            .then((result) => {
-                event.returnValue = result
-            })
-            .catch((e) => {
-                event.returnValue = e
-                PluginLog.error(view._plugin.name, `ApiError.${type}`, {
-                    error: '' + e,
-                    data,
+        const pluginName = view._plugin?.name || '?'
+        try {
+            const result = ManagerPluginEvent[type](view, data)
+            // Clipboard getters answer from the main-process snapshot and must reply
+            // synchronously, otherwise ipcRenderer.sendSync receives undefined.
+            if (!result || typeof result.then !== 'function') {
+                reply(result)
+                return
+            }
+            result
+                .then((result) => {
+                    reply(result)
                 })
+                .catch((e) => {
+                    PluginLog.error(pluginName, `ApiError.${type}`, {
+                        error: '' + e,
+                        data,
+                    })
+                    reply(e instanceof Error ? e : new Error(String(e)))
+                })
+        } catch (e) {
+            PluginLog.error(pluginName, `ApiError.${type}`, {
+                error: '' + e,
+                data,
             })
+            reply(e instanceof Error ? e : new Error(String(e)))
+        }
     },
 )
 
@@ -642,12 +769,15 @@ ipcMain.handle(
             data: any
         },
     ) => {
-        const view = getViewByEvent(event)
         const { type, data } = payload
+        const view = getViewByEvent(event)
+        if (!view) {
+            throw viewNotFoundError()
+        }
         try {
             return await ManagerPluginEvent[type](view, data)
         } catch (e) {
-            PluginLog.error(view._plugin.name, `ApiError.${type}`, {
+            PluginLog.error(view._plugin?.name || '?', `ApiError.${type}`, {
                 error: '' + e,
                 data,
             })
@@ -662,16 +792,14 @@ ipcMain.on('SendTo', (event, winId: number, type: string, ...args: any) => {
         if (w === AppRuntime.fastPanelWindow) {
             return
         }
-        if (w === AppRuntime.mainWindow) {
-            for (let v of w.getBrowserViews()) {
-                if (v.webContents.id === winId) {
-                    v.webContents.send(type, event.sender.id, ...args)
-                }
+        // BrowserView 既可能挂在主窗口，也可能挂在分离窗口里，逐个窗口都要看
+        for (const v of w.getBrowserViews()) {
+            if (v.webContents.id === winId) {
+                safeSend(v.webContents, type, event.sender.id, ...args)
             }
-        } else {
-            if (w.webContents.id === winId) {
-                w.webContents.send(type, event.sender.id, ...args)
-            }
+        }
+        if (w.webContents.id === winId) {
+            safeSend(w.webContents, type, event.sender.id, ...args)
         }
     })
 })

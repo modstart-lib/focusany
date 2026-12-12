@@ -10,6 +10,8 @@ export const SystemEventName = {
     PLUGIN_INSTALLED: 'plugin:installed',
     /** 插件卸载完成 */
     PLUGIN_UNINSTALLED: 'plugin:uninstalled',
+    /** 插件启用 / 停用状态变化 */
+    PLUGIN_ENABLED: 'plugin:enabled',
 } as const
 
 export type SystemEventNameType = (typeof SystemEventName)[keyof typeof SystemEventName]
@@ -24,6 +26,10 @@ export interface SystemEventPayloads {
     }
     'plugin:uninstalled': {
         name: string
+    }
+    'plugin:enabled': {
+        name: string
+        enabled: boolean
     }
 }
 

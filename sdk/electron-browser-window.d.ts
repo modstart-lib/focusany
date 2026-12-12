@@ -213,6 +213,10 @@ declare module BrowserWindow {
             }
         ) => Promise<NativeImage>;
         reload: () => void;
+        /** 创建时传了 skipTaskbar 吗（Electron 没有原生 getter，宿主补的） */
+        isSkipTaskbar: () => boolean;
+        /** 创建时传了 transparent 吗（Electron 没有原生 getter，宿主补的） */
+        isTransparent: () => boolean;
 
         [key: string]: any;
     }

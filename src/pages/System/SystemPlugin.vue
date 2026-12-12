@@ -1,192 +1,204 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import IconPin from '~icons/mdi/pin'
-import { SystemIcons } from '../../../electron/mapi/manager/system/asset/icon'
-import MEmpty from '../../components/common/MEmpty.vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw } from 'vue'
+import { mapError } from '../../lib/error'
 import { t } from '../../lang'
 import { Dialog } from '../../lib/dialog'
-import { mapError } from '../../lib/error'
 import { testActionSet, testActionUnset } from '../../utils/test'
-import {
-    ActionMatchBase,
-    ActionMatchEditor,
-    ActionMatchKey,
-    ActionMatchRegex,
-    ActionMatchText,
-    ActionMatchWindow,
-    ActionRecord,
-    PluginActionRecord,
-    PluginEnv,
-    PluginRecord,
-    PluginType,
-} from '../../types/Manager'
-import ActionTypeIcon from './components/ActionTypeIcon.vue'
+import { ActionMatchBase, ActionRecord, PluginActionRecord, PluginRecord } from '../../types/Manager'
 import SystemActionMatchDetailDialog from './components/SystemActionMatchDetailDialog.vue'
+import SystemPluginDataDialog from './components/plugin/SystemPluginDataDialog.vue'
+import SystemPluginDetail from './components/plugin/SystemPluginDetail.vue'
+import SystemPluginInstallDialog from './components/plugin/SystemPluginInstallDialog.vue'
+import SystemPluginSidebar from './components/plugin/SystemPluginSidebar.vue'
+import SystemPluginUninstallDialog from './components/plugin/SystemPluginUninstallDialog.vue'
+import { pluginSourceOf } from './pluginMeta'
+import { goRuntime } from './state'
 
-const actionMatchDetailDialog = ref<InstanceType<typeof SystemActionMatchDetailDialog> | null>(null)
 const records = ref<PluginRecord[]>([])
-const recordCurrentIndex = ref(-1)
+const currentName = ref('')
 const actionTab = ref('keyword')
 const filterKeywords = ref('')
-
-const recordsFilter = computed(() => {
-    return records.value.filter((r) => {
-        if (filterKeywords.value) {
-            const kw = filterKeywords.value.toLowerCase()
-            if (
-                r.title.toLowerCase().includes(kw) ||
-                r.name.toLowerCase().includes(kw) ||
-                r.description?.toLowerCase().includes(kw)
-            ) {
-                return true
-            }
-            return false
-        }
-        return !['store', 'workflow', 'app', 'file'].includes(r.name)
-    })
-})
-const recordCurrent = computed(() => {
-    if (recordCurrentIndex.value >= 0 && recordCurrentIndex.value < recordsFilter.value.length) {
-        return recordsFilter.value[recordCurrentIndex.value]
-    }
-    return null
-})
-const currentPluginActionsKeywordList = computed(() => {
-    return (
-        recordCurrent.value?.actions.filter((a) => {
-            return (
-                a.matches.filter((m) => {
-                    return ['text', 'key'].includes((m as ActionMatchBase).type)
-                }).length > 0
-            )
-        }) || []
-    )
-})
-const currentPluginActionsMatchList = computed(() => {
-    return (
-        recordCurrent.value?.actions.filter((a) => {
-            return (
-                a.matches.filter((m) => {
-                    return !['text', 'key'].includes((m as ActionMatchBase).type)
-                }).length > 0
-            )
-        }) || []
-    )
-})
-const currentPluginMcpList = computed(() => {
-    return recordCurrent.value?.mcp?.tools || []
-})
+const filterSource = ref('all')
+const sortMode = ref<'default' | 'recent' | 'name'>('default')
+const devExpanded = ref(false)
+const platformName = ref<'win' | 'osx' | 'linux'>('linux')
+const busy = ref(false)
 const disabledPluginActionMatches = ref<Record<string, Record<string, string[]>>>({})
 const pinPluginAction = ref<PluginActionRecord[]>([])
 const developerPlugins = ref<string[]>([])
 
-const loadDeveloperInfo = async () => {
-    const res = await window.$mapi.user.apiPost('store/member', {})
-    developerPlugins.value = res.data.developerPlugins
+const installDialog = ref<InstanceType<typeof SystemPluginInstallDialog> | null>(null)
+const uninstallDialog = ref<InstanceType<typeof SystemPluginUninstallDialog> | null>(null)
+const dataDialog = ref<InstanceType<typeof SystemPluginDataDialog> | null>(null)
+const actionMatchDetailDialog = ref<InstanceType<typeof SystemActionMatchDetailDialog> | null>(null)
+
+const keywordMatched = (record: PluginRecord) => {
+    const kw = filterKeywords.value.toLowerCase()
+    return (
+        record.title?.toLowerCase().includes(kw) ||
+        record.name.toLowerCase().includes(kw) ||
+        record.description?.toLowerCase().includes(kw)
+    )
 }
 
-const doLoad = async () => {
-    const plugins = await window.$mapi.manager.listPlugin()
+const sourceOrder: Record<string, number> = { system: 0, store: 1, zip: 2, dir: 3 }
+
+/** 过滤 + 排序后的清单（开发目录默认折叠，搜索时会被一并展开） */
+const recordsFilter = computed(() => {
+    let list = records.value.filter((record) => {
+        if (filterSource.value !== 'all' && pluginSourceOf(record).key !== filterSource.value) return false
+        if (filterKeywords.value) return keywordMatched(record)
+        return true
+    })
+    if (!filterKeywords.value && !devExpanded.value && filterSource.value !== 'dir') {
+        list = list.filter((record) => pluginSourceOf(record).key !== 'dir')
+    }
+    list = [...list]
+    if (sortMode.value === 'recent') {
+        list.sort((a, b) => (b.installedAt || 0) - (a.installedAt || 0))
+    } else if (sortMode.value === 'name') {
+        list.sort((a, b) => (a.title || a.name).localeCompare(b.title || b.name, 'zh-Hans-CN'))
+    } else {
+        list.sort((a, b) => sourceOrder[pluginSourceOf(a).key] - sourceOrder[pluginSourceOf(b).key])
+    }
+    return list
+})
+
+const devCount = computed(() => records.value.filter((record) => pluginSourceOf(record).key === 'dir').length)
+
+const recordCurrent = computed(() => records.value.find((record) => record.name === currentName.value) || null)
+
+const currentPluginActionsKeywordList = computed(() => {
+    const actions = recordCurrent.value?.actions || []
+    return actions.filter((action) => action.matches.some((m) => ['text', 'key'].includes((m as ActionMatchBase).type)))
+})
+
+const currentPluginActionsMatchList = computed(() => {
+    const actions = recordCurrent.value?.actions || []
+    return actions.filter((action) =>
+        action.matches.some((m) => !['text', 'key'].includes((m as ActionMatchBase).type)),
+    )
+})
+
+const currentPluginMcpList = computed(() => recordCurrent.value?.mcp?.tools || [])
+
+const loadDeveloperInfo = async () => {
+    try {
+        const res = await window.$mapi.user.apiPost('store/member', {})
+        developerPlugins.value = res.data.developerPlugins || []
+    } catch {
+        developerPlugins.value = []
+    }
+}
+
+const prepareActions = (plugins: PluginRecord[]) => {
     for (const p of plugins) {
-        for (const a of p.actions) {
+        for (const a of p.actions || []) {
             for (const m of a.matches) {
-                m['_disable'] = ((pName, aName, mName) => {
+                m['_disable'] = ((pName: string, aName: string, mName: string) => {
                     return computed(() => {
                         return disabledPluginActionMatches.value[pName]?.[aName]?.includes(mName)
                     })
                 })(p.name, a.name, m.name)
             }
-            a['_pin'] = ((pName, aName) => {
+            a['_pin'] = ((pName: string, aName: string) => {
                 return computed(() => {
                     return !!pinPluginAction.value.find((pa) => pa.pluginName === pName && pa.actionName === aName)
                 })
             })(p.name, a.name)
         }
     }
-    let currentPluginName = ''
-    if (recordCurrentIndex.value >= 0) {
-        currentPluginName = recordsFilter.value[recordCurrentIndex.value].name
-    }
-    records.value = plugins
-    recordCurrentIndex.value = -1
-    await nextTick(() => {
-        if (recordsFilter.value.length > 0) {
-            if (currentPluginName) {
-                const index = recordsFilter.value.findIndex((r) => r.name === currentPluginName)
-                if (index >= 0) {
-                    recordCurrentIndex.value = index
-                } else {
-                    recordCurrentIndex.value = 0
-                }
-            } else {
-                recordCurrentIndex.value = 0
-            }
-        }
-    })
 }
-onMounted(async () => {
-    disabledPluginActionMatches.value = await window.$mapi.manager.listDisabledActionMatch()
-    pinPluginAction.value = await window.$mapi.manager.listPinAction()
-    loadDeveloperInfo().then()
-    await doLoad()
-    focusany.setSubInput(
-        (keywords) => {
-            filterKeywords.value = keywords
-        },
-        t('plugin.search'),
-        true,
-        true,
-    )
-    testActionSet('systemPlugin.loaded', () => records.value.length)
-})
-onBeforeUnmount(() => {
-    focusany.removeSubInput()
-    testActionUnset('systemPlugin.loaded')
-})
 
-const doActivePlugin = (index: number) => {
-    actionTab.value = 'keyword'
-    recordCurrentIndex.value = index
+const doSelect = (name: string, option?: { scroll?: boolean }) => {
+    currentName.value = name
+    if (option?.scroll !== false) {
+        nextTick(() => {
+            const el = document.querySelector(`[data-plugin-name="${name}"]`) as HTMLElement | null
+            el?.scrollIntoView({ block: 'nearest' })
+        })
+    }
 }
-const doDisable = async (action: ActionRecord, matchName: string) => {
+
+const doLoad = async (option?: { select?: string }) => {
+    const plugins = await window.$mapi.manager.listPlugin()
+    prepareActions(plugins)
+    records.value = plugins
+    await nextTick()
+    if (option?.select) {
+        doSelect(option.select)
+        return
+    }
+    if (currentName.value && records.value.some((record) => record.name === currentName.value)) return
+    const first = recordsFilter.value.find((record) => pluginSourceOf(record).key !== 'dir') || recordsFilter.value[0]
+    if (first) currentName.value = first.name
+}
+
+const doOpen = async (action: ActionRecord) => {
+    await window.$mapi.manager.openAction(action)
+}
+
+const doToggleDisable = async (action: ActionRecord, matchName: string) => {
     const disabled = await window.$mapi.manager.toggleDisabledActionMatch(
         recordCurrent.value?.name as string,
         action.name,
         matchName,
     )
     disabledPluginActionMatches.value = await window.$mapi.manager.listDisabledActionMatch()
-    // console.log('doDisable', action, matchName)
-    // console.log('disabledPluginActionMatches', JSON.stringify(disabledPluginActionMatches.value, null, 2))
     if (disabled) {
         Dialog.tipSuccess(t('plugin.disabled'))
     } else {
         Dialog.tipSuccess(t('plugin.enabled'))
     }
 }
-const doOpen = async (action: ActionRecord) => {
-    action = JSON.parse(JSON.stringify(action))
-    await window.$mapi.manager.openAction(action)
-}
-const doPin = async (action: ActionRecord) => {
+
+const doTogglePin = async (action: ActionRecord) => {
     await window.$mapi.manager.togglePinAction(recordCurrent.value?.name as string, action.name)
     pinPluginAction.value = await window.$mapi.manager.listPinAction()
-    // console.log('pinPluginAction', JSON.stringify(pinPluginAction.value, null, 2))
 }
-const doUninstall = async () => {
-    await Dialog.confirm(t('plugin.uninstallConfirm'))
+
+const doToggleEnabled = async (enabled: boolean) => {
+    if (!recordCurrent.value) return
+    busy.value = true
     try {
-        await window.$mapi.manager.uninstallPlugin(recordCurrent.value?.name as string)
-        Dialog.tipSuccess(t('plugin.uninstallSuccess'))
-        doLoad().then()
+        await window.$mapi.manager.setPluginEnabled(recordCurrent.value.name, enabled)
+        Dialog.tipSuccess(enabled ? `已启用「${recordCurrent.value.title}」` : `已停用「${recordCurrent.value.title}」`)
+        await doLoad()
     } catch (e) {
-        Dialog.tipError(t('plugin.uninstallFailed', { error: mapError(e) }))
+        Dialog.tipError(mapError(e))
+    } finally {
+        busy.value = false
     }
 }
-const doRefreshInstall = async () => {
-    await window.$mapi.manager.refreshInstallPlugin(recordCurrent.value?.name as string)
-    Dialog.tipSuccess(t('plugin.refreshSuccess'))
-    doLoad().then()
+
+const doUninstall = () => {
+    if (!recordCurrent.value) return
+    uninstallDialog.value?.show(toRaw(recordCurrent.value))
 }
+
+const doCopyPath = async () => {
+    const root = recordCurrent.value?.runtime?.root
+    if (!root) return
+    await window.$mapi.app.setClipboardText(root)
+    Dialog.tipSuccess('路径已复制到剪贴板')
+}
+
+const doOpenDir = async () => {
+    const root = recordCurrent.value?.runtime?.root
+    if (!root) return
+    await window.$mapi.app.openPath(root)
+}
+
+const doRefreshInstall = async () => {
+    try {
+        await window.$mapi.manager.refreshInstallPlugin(recordCurrent.value?.name as string)
+        Dialog.tipSuccess(t('plugin.refreshSuccess'))
+        await doLoad()
+    } catch (e) {
+        Dialog.tipError(mapError(e))
+    }
+}
+
 const doPublish = async () => {
     Dialog.loadingOn(t('plugin.publishing'))
     try {
@@ -205,6 +217,7 @@ const doPublish = async () => {
         Dialog.loadingOff()
     }
 }
+
 const doPublishInfo = async () => {
     Dialog.loadingOn(t('plugin.updatingInfo'))
     try {
@@ -219,378 +232,275 @@ const doPublishInfo = async () => {
         Dialog.loadingOff()
     }
 }
+
 const doLog = async () => {
     await window.$mapi.manager.showLog(recordCurrent.value?.name as string)
 }
-const doOpenPluginDir = async () => {
-    const root = recordCurrent.value?.runtime?.root
-    if (root) {
-        await window.$mapi.app.showItemInFolder(root)
-    }
-}
-const doInstallPlugin = async (type: 'zip' | 'config') => {
-    const filters: any[] = []
-    if ('zip' === type) {
-        filters.push({ extensions: ['zip'] })
-    } else if ('config' === type) {
-        filters.push({ name: 'config.json', extensions: ['json'] })
-    }
-    const file = await window.$mapi.file.openFile({
-        filters,
-    })
-    if (!file) {
-        return
-    }
-    try {
-        await window.$mapi.manager.installPlugin(file)
-        Dialog.tipSuccess(t('plugin.installSuccess'))
-        doLoad().then()
-    } catch (e) {
-        Dialog.tipError(t('plugin.installFailed') + ':' + mapError(e))
-    }
-}
+
 const doInstallStore = async () => {
     await window.$mapi.manager.openPlugin('store')
 }
-const doImportPluginApp = async (type: 'file' | 'dir') => {
-    const input =
-        type === 'file'
-            ? await window.$mapi.file.openFile({
-                  filters: [{ name: 'HTML', extensions: ['html', 'htm'] }],
-              })
-            : await window.$mapi.file.openDirectory()
-    if (!input || Array.isArray(input)) {
+
+const nodeRequire = () => {
+    const req = (window as any).require
+    if (typeof req !== 'function') throw new Error('当前窗口没有文件系统权限')
+    return req as (id: string) => any
+}
+
+/** 选一个目录后把目录里所有 .zip 收集起来（批量安装用） */
+const listZipInFolder = (dir: string): string[] => {
+    const req = nodeRequire()
+    const fs = req('fs')
+    const path = req('path')
+    return (fs.readdirSync(dir) as string[])
+        .filter((file) => file.toLowerCase().endsWith('.zip'))
+        .sort()
+        .map((file) => path.join(dir, file))
+}
+
+const doInstallZip = async () => {
+    const files = await window.$mapi.file.openFile({
+        filters: [{ name: 'ZIP', extensions: ['zip'] }],
+        properties: ['multiSelections'],
+    })
+    const list = Array.isArray(files) ? files : files ? [files] : []
+    if (!list.length) return
+    await installDialog.value?.show(list)
+}
+
+const doInstallFolder = async () => {
+    const dir = await window.$mapi.file.openDirectory()
+    if (!dir || Array.isArray(dir)) return
+    let list: string[] = []
+    try {
+        list = listZipInFolder(dir)
+    } catch (e) {
+        Dialog.tipError(`读取目录失败：${e?.message || e}`)
         return
     }
-    Dialog.loadingOn('正在导入并生成插件...')
+    if (!list.length) {
+        Dialog.tipError('这个文件夹里没有 .zip 插件包')
+        return
+    }
+    await installDialog.value?.show(list)
+}
+
+const doInstallConfig = async () => {
+    const file = await window.$mapi.file.openFile({
+        filters: [{ name: 'config.json', extensions: ['json'] }],
+    })
+    if (!file || Array.isArray(file)) return
     try {
-        const res = await window.$mapi.manager.importPluginApp(input as string, {})
-        Dialog.tipSuccess('已导入小应用：' + (res?.title || ''))
-        await doLoad()
+        const res = await window.$mapi.manager.installPlugin(file, { upgrade: true })
+        Dialog.tipSuccess(`已安装「${res?.name || ''}」`)
+        await doLoad({ select: res?.name })
     } catch (e) {
-        Dialog.tipError('导入失败：' + mapError(e))
-    } finally {
-        Dialog.loadingOff()
+        Dialog.tipError(mapError(e))
     }
 }
+
+/** 详情页「用新包覆盖升级」：选一个 zip，交给安装弹窗确认（弹窗里会标出覆盖升级） */
+const doInstallUpgrade = () => doInstallZip()
+
+const doOnInstalled = async (name: string) => {
+    await doLoad({ select: name })
+}
+
+const doCleanData = () => dataDialog.value?.show()
+
+const doOpenPluginTodo = (name: string) => goRuntime(name)
+
+onMounted(async () => {
+    disabledPluginActionMatches.value = await window.$mapi.manager.listDisabledActionMatch()
+    pinPluginAction.value = await window.$mapi.manager.listPinAction()
+    platformName.value = (await window.$mapi.app.platformName()) || 'linux'
+    loadDeveloperInfo().then()
+    await doLoad()
+    focusany.setSubInput(
+        (keywords) => {
+            filterKeywords.value = keywords
+        },
+        t('plugin.search'),
+        true,
+        true,
+    )
+    testActionSet('systemPlugin.loaded', () => records.value.length)
+    testActionSet('systemPlugin.state', () => ({
+        total: toRaw(records.value).length,
+        dev: devCount.value,
+        source: filterSource.value,
+        sort: sortMode.value,
+        current: currentName.value,
+        disabled: toRaw(records.value)
+            .filter((record) => record.enabled === false)
+            .map((record) => record.name),
+        visible: recordsFilter.value.map((record) => record.name),
+    }))
+    testActionSet('systemPlugin.list', () =>
+        toRaw(records.value).map((record) => ({
+            name: record.name,
+            title: record.title,
+            version: record.version,
+            type: record.type,
+            enabled: record.enabled !== false,
+            source: pluginSourceOf(record).label,
+            installedAt: record.installedAt || 0,
+            root: record.runtime?.root || null,
+            runtimes: record.runtimes || [],
+            permissions: record.permissions || [],
+        })),
+    )
+    testActionSet('systemPlugin.select', (name: string) => {
+        doSelect(name)
+        return true
+    })
+    testActionSet('systemPlugin.filters', (option: { source?: string; sort?: string; dev?: boolean }) => {
+        if (option?.source) filterSource.value = option.source
+        if (option?.sort) sortMode.value = option.sort as any
+        if (typeof option?.dev === 'boolean') devExpanded.value = option.dev
+        return true
+    })
+    testActionSet('systemPlugin.setEnabled', async (option: { name: string; enabled: boolean }) => {
+        const result = await window.$mapi.manager.setPluginEnabled(option.name, option.enabled)
+        await doLoad({ select: option.name })
+        return result
+    })
+    testActionSet('systemPlugin.uninstall', async (option: { name: string; deleteData?: boolean }) => {
+        const result = await window.$mapi.manager.uninstallPlugin(option.name, { deleteData: !!option.deleteData })
+        await doLoad()
+        return result
+    })
+    testActionSet('systemPlugin.install', async (option: { files: string[] }) => {
+        await installDialog.value?.show(option.files)
+        return true
+    })
+    testActionSet('systemPlugin.installStart', async () => {
+        await (installDialog.value as any)?.doStart()
+        await doLoad()
+        return true
+    })
+    testActionSet('systemPlugin.installState', () => {
+        const dialog = installDialog.value as any
+        if (!dialog) return null
+        return {
+            visible: dialog.visible,
+            stage: dialog.stage,
+            items: (dialog.items || []).map((item: any) => ({
+                file: item.file,
+                name: item.name,
+                version: item.version,
+                action: item.action,
+                status: item.status,
+                error: item.error,
+                existingVersion: item.existingVersion,
+            })),
+        }
+    })
+    testActionSet('systemPlugin.uninstallDialog', async (option: { name: string }) => {
+        const record = records.value.find((item) => item.name === option.name)
+        if (!record) throw new Error(`NoPlugin: ${option.name}`)
+        await uninstallDialog.value?.show(record)
+        return true
+    })
+    testActionSet('systemPlugin.closeDialogs', () => {
+        ;(installDialog.value as any)?.close()
+        ;(uninstallDialog.value as any)?.close()
+        return true
+    })
+    testActionSet('systemPlugin.showDataDialog', () => {
+        dataDialog.value?.show()
+        return true
+    })
+    testActionSet('systemPlugin.dataInfo', (option: { name: string }) =>
+        window.$mapi.manager.pluginDataInfo(option.name),
+    )
+    testActionSet('systemPlugin.cleanData', (option: { name: string }) =>
+        window.$mapi.manager.cleanPluginData(option.name),
+    )
+    testActionSet('systemPlugin.listData', () => window.$mapi.manager.listPluginData())
+    testActionSet('systemPlugin.searchAction', (option: { keywords: string }) =>
+        window.$mapi.manager.searchAction({ keywords: option.keywords, currentFiles: [], currentImage: '' }),
+    )
+})
+
+onBeforeUnmount(() => {
+    focusany.removeSubInput()
+    testActionUnset([
+        'systemPlugin.loaded',
+        'systemPlugin.state',
+        'systemPlugin.list',
+        'systemPlugin.select',
+        'systemPlugin.filters',
+        'systemPlugin.setEnabled',
+        'systemPlugin.uninstall',
+        'systemPlugin.install',
+        'systemPlugin.installStart',
+        'systemPlugin.installState',
+        'systemPlugin.uninstallDialog',
+        'systemPlugin.closeDialogs',
+        'systemPlugin.showDataDialog',
+        'systemPlugin.dataInfo',
+        'systemPlugin.cleanData',
+        'systemPlugin.listData',
+        'systemPlugin.searchAction',
+    ])
+})
 </script>
 
 <template>
     <div class="flex h-full select-none">
-        <div class="w-64 flex-shrink-0 border-r border-default h-full flex flex-col relative">
-            <div class="p-2 flex gap-2">
-                <a-button type="primary" long @click="doImportPluginApp('file')">导入 HTML</a-button>
-                <a-button long @click="doImportPluginApp('dir')">导入目录</a-button>
-            </div>
-            <div class="flex-grow overflow-y-auto p-1">
-                <m-empty v-if="!recordsFilter.length" :text="$t('plugin.notFound')" />
-                <div
-                    v-for="(r, rIndex) in recordsFilter"
-                    class="flex items-center rounded-lg cursor-pointer select-none p-2 hover:bg-gray-100 dark:hover:bg-gray-600 relative"
-                    @click="doActivePlugin(rIndex)"
-                    :class="recordCurrent?.name === r.name ? 'bg-gray-200 dark:bg-gray-700 text-primary' : ''"
-                >
-                    <div class="w-7 rounded-lg mr-2">
-                        <img
-                            :src="r.logo"
-                            :class="r.type === PluginType.SYSTEM ? 'dark:invert' : 'plugin-logo-filter'"
-                        />
-                    </div>
-                    <div class="flex-grow w-0 truncate">
-                        {{ r.title }}
-                    </div>
-                    <div v-if="r.type === 'dir'" class="text-xs bg-red-100 text-red-600 rounded px-1">DEV</div>
-                    <div v-else-if="r.type === 'zip'" class="text-xs bg-gray-100 text-gray-600 rounded px-1">ZIP</div>
-                </div>
-            </div>
-            <div class="border-t border-solid border-default py-2 text-center">
-                <a-dropdown-button type="primary" @click="doInstallStore" class="block">
-                    <icon-apps class="mr-1" />
-                    {{ $t('plugin.market') }}
-                    <template #content>
-                        <a-doption @click="doInstallPlugin('zip')">{{ $t('plugin.installLocalZip') }}</a-doption>
-                        <a-doption @click="doInstallPlugin('config')">{{ $t('plugin.installLocalConfig') }}</a-doption>
-                    </template>
-                </a-dropdown-button>
-            </div>
-        </div>
+        <SystemPluginSidebar
+            :records="recordsFilter"
+            :current-name="currentName"
+            :filter-source="filterSource"
+            :sort-mode="sortMode"
+            :dev-count="devCount"
+            :dev-expanded="devExpanded"
+            :keyword="filterKeywords"
+            :total-count="records.length"
+            @select="doSelect"
+            @update:filterSource="(value: string) => (filterSource = value)"
+            @update:sortMode="(value: string) => (sortMode = value as any)"
+            @toggleDev="devExpanded = !devExpanded"
+            @installZip="doInstallZip"
+            @installFolder="doInstallFolder"
+            @installConfig="doInstallConfig"
+            @market="doInstallStore"
+            @cleanData="doCleanData"
+        />
         <div class="flex-grow h-full overflow-y-auto p-4" v-if="recordCurrent">
-            <div class="flex items-center">
-                <div class="w-12 rounded-lg mr-2">
-                    <img
-                        :src="recordCurrent.logo"
-                        :class="recordCurrent.type === PluginType.SYSTEM ? 'dark:invert' : 'plugin-logo-filter'"
-                    />
-                </div>
-                <div class="flex-grow w-0 truncate">
-                    <div class="leading-6 flex items-center">
-                        <div class="font-bold mr-2">{{ recordCurrent.title }}</div>
-                        <div class="flex-grow"></div>
-                    </div>
-                    <div class="flex items-center mb-1">
-                        <div
-                            class="text-gray-500 dark:text-gray-400 text-xs mr-2"
-                            v-if="recordCurrent.type !== PluginType.SYSTEM"
-                        >
-                            {{ recordCurrent.name }}
-                        </div>
-                        <div
-                            class="text-gray-500 dark:text-gray-400 text-xs mr-2"
-                            v-if="recordCurrent.type !== PluginType.SYSTEM"
-                        >
-                            v{{ recordCurrent.version }}
-                        </div>
-                        <a-tooltip :content="$t('plugin.localPlugin', { path: recordCurrent.runtime?.root })">
-                            <div
-                                v-if="recordCurrent.type === 'dir'"
-                                class="text-xs bg-red-100 text-red-600 rounded px-1 cursor-pointer"
-                            >
-                                DEV
-                            </div>
-                        </a-tooltip>
-                        <div class="flex-grow"></div>
-                    </div>
-                    <div class="text-gray-500 dark:text-gray-400 text-sm w-full truncate">
-                        {{ recordCurrent.description }}
-                    </div>
-                </div>
-                <div class="ml-3 flex items-center">
-                    <a-button
-                        v-if="recordCurrent.name !== 'system'"
-                        type="primary"
-                        class="ml-1"
-                        status="danger"
-                        size="small"
-                        @click="doUninstall"
-                    >
-                        {{ $t('plugin.uninstall') }}
-                    </a-button>
-                    <a-dropdown v-if="recordCurrent.runtime && recordCurrent.type === PluginType.DIR">
-                        <a-button size="small" class="ml-1">
-                            <template #icon>
-                                <icon-down />
-                            </template>
-                        </a-button>
-                        <template #content>
-                            <a-doption v-if="recordCurrent.env === PluginEnv.DEV" @click="doOpenPluginDir">
-                                {{ $t('plugin.openPluginDir') }}
-                            </a-doption>
-                            <a-doption @click="doRefreshInstall">{{ $t('common.refresh') }}</a-doption>
-                            <a-doption v-if="developerPlugins.includes(recordCurrent.name)" @click="doPublish">
-                                {{ $t('plugin.publish') }}
-                            </a-doption>
-                            <a-doption v-if="developerPlugins.includes(recordCurrent.name)" @click="doPublishInfo">
-                                {{ $t('plugin.updateInfo') }}
-                            </a-doption>
-                            <a-doption v-if="developerPlugins.includes(recordCurrent.name)" @click="doLog">
-                                {{ $t('nav.log') }}
-                            </a-doption>
-                        </template>
-                    </a-dropdown>
-                </div>
-            </div>
-            <!--             <pre>{{JSON.stringify(developerPlugins,null,2)}}</pre>-->
-            <div class="border-default border-t my-4"></div>
-            <div class="text-center pb-4">
-                <a-radio-group type="button" size="large" v-model="actionTab">
-                    <a-radio value="keyword">
-                        <div class="flex items-center">
-                            <img class="w-6 h-6 mr-1 object-contain dark:invert" :src="SystemIcons.searchKeyword" />
-                            {{ $t('action.searchAction') }}
-                        </div>
-                    </a-radio>
-                    <a-radio value="match">
-                        <div class="flex items-center">
-                            <img class="w-6 h-6 mr-1 object-contain dark:invert" :src="SystemIcons.searchMatch" />
-                            {{ $t('action.matchAction') }}
-                        </div>
-                    </a-radio>
-                    <a-radio value="mcp">
-                        <div class="flex items-center">
-                            <img class="w-6 h-6 mr-1 object-contain dark:invert" :src="SystemIcons.mcp" />
-                            MCP
-                        </div>
-                    </a-radio>
-                </a-radio-group>
-            </div>
-            <div v-if="actionTab === 'keyword'">
-                <m-empty v-if="!currentPluginActionsKeywordList.length" />
-                <div v-for="a in currentPluginActionsKeywordList" class="py-2">
-                    <div class="mb-4 flex items-center">
-                        <img
-                            class="w-6 h-6 object-contain mr-2"
-                            :class="recordCurrent?.type === PluginType.SYSTEM ? 'dark:invert' : 'plugin-logo-filter'"
-                            :src="a.icon"
-                        />
-                        <div class="mr-2">{{ a.title }}</div>
-                        <ActionTypeIcon class="mr-2" :type="a.type" />
-                        <a-tooltip
-                            :content="a['_pin'] ? $t('action.pinToSearch') : $t('action.unpinFromSearch')"
-                            position="left"
-                        >
-                            <a
-                                href="javascript:;"
-                                class="inline-block w-6 h-6 mr-2 bg-gray-100 dark:bg-gray-600 text-center leading-6 rounded-full"
-                                :class="a['_pin'] ? 'bg-gray-600 dark:bg-gray-200 text-white dark:text-black' : ''"
-                                @click="doPin(a as any)"
-                            >
-                                <IconPin />
-                            </a>
-                        </a-tooltip>
-                    </div>
-                    <div
-                        v-for="m in a.matches.filter((m) => ['text', 'key'].includes((m as ActionMatchBase).type))"
-                        class="mr-1 mb-1 inline-block"
-                    >
-                        <a-dropdown>
-                            <a-button-group>
-                                <a-button
-                                    v-if="(m as ActionMatchBase).type === 'text'"
-                                    :type="m['_disable'] ? undefined : 'primary'"
-                                    @click.stop="actionMatchDetailDialog?.show(a as any, m as any)"
-                                    size="small"
-                                >
-                                    {{ (m as ActionMatchText).text }}
-                                </a-button>
-                                <a-button
-                                    v-else-if="(m as ActionMatchBase).type === 'key'"
-                                    :type="m['_disable'] ? undefined : 'primary'"
-                                    @click.stop="actionMatchDetailDialog?.show(a as any, m as any)"
-                                    size="small"
-                                >
-                                    {{ (m as ActionMatchKey).key }}
-                                </a-button>
-                                <a-button :type="m['_disable'] ? undefined : 'primary'" size="small">
-                                    <template #icon>
-                                        <icon-down />
-                                    </template>
-                                </a-button>
-                            </a-button-group>
-                            <template #content>
-                                <a-doption @click="doOpen(a as any)"> {{ $t('common.open') }}</a-doption>
-                                <a-doption v-if="m['_disable']" @click="doDisable(a as any, m.name as string)">
-                                    {{ $t('common.enable') }}
-                                </a-doption>
-                                <a-doption v-else @click="doDisable(a as any, m.name as string)">
-                                    {{ $t('common.disable') }}
-                                </a-doption>
-                                <a-doption @click="actionMatchDetailDialog?.show(a as any, m as any)">
-                                    {{ $t('common.detail') }}
-                                </a-doption>
-                            </template>
-                        </a-dropdown>
-                    </div>
-                </div>
-            </div>
-            <div v-else-if="actionTab === 'match'">
-                <m-empty v-if="!currentPluginActionsMatchList.length" />
-                <div v-for="a in currentPluginActionsMatchList" class="py-2">
-                    <div class="mb-4 flex items-center">
-                        <img
-                            class="w-6 h-6 object-contain mr-2"
-                            :class="recordCurrent?.type === PluginType.SYSTEM ? 'dark:invert' : 'plugin-logo-filter'"
-                            :src="a.icon"
-                        />
-                        <div class="mr-2">{{ a.title }}</div>
-                        <ActionTypeIcon class="mr-2" :type="a.type" />
-                    </div>
-                    <div
-                        v-for="m in a.matches.filter((m) =>
-                            ['regex', 'image', 'file', 'window', 'editor'].includes((m as ActionMatchBase).type),
-                        )"
-                        class="mr-1 mb-1 inline-block"
-                    >
-                        <a-dropdown>
-                            <a-button-group>
-                                <a-button
-                                    v-if="(m as ActionMatchBase).type === 'regex'"
-                                    :type="m['_disable'] ? undefined : 'primary'"
-                                    @click.stop="actionMatchDetailDialog?.show(a as any, m as any)"
-                                    size="small"
-                                >
-                                    {{ $t('action.regex') }}
-                                    <div class="inline-block max-w-32 overflow-hidden truncate">
-                                        {{ (m as ActionMatchRegex).regex }}
-                                    </div>
-                                </a-button>
-                                <a-button
-                                    v-else-if="(m as ActionMatchBase).type === 'image'"
-                                    :type="m['_disable'] ? undefined : 'primary'"
-                                    @click.stop="actionMatchDetailDialog?.show(a as any, m as any)"
-                                    size="small"
-                                >
-                                    {{ $t('common.image') }}
-                                </a-button>
-                                <a-button
-                                    v-else-if="(m as ActionMatchBase).type === 'file'"
-                                    :type="m['_disable'] ? undefined : 'primary'"
-                                    @click.stop="actionMatchDetailDialog?.show(a as any, m as any)"
-                                    size="small"
-                                >
-                                    {{ $t('common.file') }}
-                                </a-button>
-                                <a-button
-                                    v-else-if="(m as ActionMatchBase).type === 'window'"
-                                    :type="m['_disable'] ? undefined : 'primary'"
-                                    @click.stop="actionMatchDetailDialog?.show(a as any, m as any)"
-                                    size="small"
-                                >
-                                    {{ $t('action.window') }}
-                                    <div class="inline-block max-w-32 overflow-hidden truncate">
-                                        {{ (m as ActionMatchWindow).nameRegex }}
-                                        {{ (m as ActionMatchWindow).titleRegex }}
-                                        {{ (m as ActionMatchWindow).attrRegex }}
-                                    </div>
-                                </a-button>
-                                <a-button
-                                    v-else-if="(m as ActionMatchBase).type === 'editor'"
-                                    :type="m['_disable'] ? undefined : 'primary'"
-                                    @click.stop="actionMatchDetailDialog?.show(a as any, m as any)"
-                                    size="small"
-                                >
-                                    {{ $t('common.openFile') }}
-                                    <div class="inline-block max-w-32 overflow-hidden truncate">
-                                        <span v-if="(m as ActionMatchEditor).fadTypes">
-                                            {{ (m as ActionMatchEditor).fadTypes?.join(',') }}
-                                        </span>
-                                        <span v-if="(m as ActionMatchEditor).extensions">
-                                            {{ (m as ActionMatchEditor).extensions.join(',') }}
-                                        </span>
-                                    </div>
-                                </a-button>
-                                <a-button :type="m['_disable'] ? undefined : 'primary'" size="small">
-                                    <template #icon>
-                                        <icon-down />
-                                    </template>
-                                </a-button>
-                            </a-button-group>
-                            <template #content>
-                                <a-doption v-if="m['_disable']" @click="doDisable(a as any, m.name as string)">
-                                    {{ $t('common.enable') }}
-                                </a-doption>
-                                <a-doption v-else @click="doDisable(a as any, m.name as string)">
-                                    {{ $t('common.disable') }}
-                                </a-doption>
-                                <a-doption @click="actionMatchDetailDialog?.show(a as any, m as any)">
-                                    {{ $t('common.detail') }}
-                                </a-doption>
-                            </template>
-                        </a-dropdown>
-                    </div>
-                </div>
-            </div>
-            <div v-else-if="actionTab === 'mcp'">
-                <m-empty v-if="currentPluginMcpList.length === 0" />
-                <div
-                    v-for="tool in currentPluginMcpList"
-                    :key="tool.name"
-                    class="mb-2 p-2 border border-gray-300 rounded-lg hover:bg-gray-100"
-                >
-                    <div class="font-bold">{{ tool.name }}</div>
-                    <div class="text-sm text-gray-600">{{ tool.description }}</div>
-                </div>
-            </div>
+            <SystemPluginDetail
+                :record="recordCurrent"
+                :actions-keyword="currentPluginActionsKeywordList"
+                :actions-match="currentPluginActionsMatchList"
+                :mcp-tools="currentPluginMcpList"
+                :tab="actionTab"
+                :developer-plugins="developerPlugins"
+                :platform="platformName"
+                :busy="busy"
+                @update:tab="(value: string) => (actionTab = value)"
+                @uninstall="doUninstall"
+                @toggleEnabled="doToggleEnabled"
+                @installUpgrade="doInstallUpgrade"
+                @openDir="doOpenDir"
+                @copyPath="doCopyPath"
+                @refresh="doRefreshInstall"
+                @publish="doPublish"
+                @publishInfo="doPublishInfo"
+                @showLog="doLog"
+                @open="doOpen"
+                @toggleDisable="doToggleDisable"
+                @togglePin="doTogglePin"
+                @showMatch="(action: ActionRecord, match: any) => actionMatchDetailDialog?.show(action, match)"
+                @goRuntime="doOpenPluginTodo"
+            />
+        </div>
+        <div class="flex-grow h-full overflow-y-auto p-4 flex items-center justify-center text-gray-400" v-else>
+            选择左侧插件查看详情
         </div>
     </div>
-    <SystemActionMatchDetailDialog ref="actionMatchDetailDialog" @disable="doDisable" />
+    <SystemPluginInstallDialog ref="installDialog" @installed="doOnInstalled" @finished="doLoad()" />
+    <SystemPluginUninstallDialog ref="uninstallDialog" @done="doLoad()" />
+    <SystemPluginDataDialog ref="dataDialog" />
+    <SystemActionMatchDetailDialog ref="actionMatchDetailDialog" @disable="doToggleDisable" />
 </template>

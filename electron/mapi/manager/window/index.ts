@@ -20,6 +20,7 @@ import { ManagerSystem } from '../system'
 import { PluginContext } from '../type'
 import { RemoteWebManager } from './remoteWeb'
 import { ManagerDebug } from '../debug'
+import { isWebContentsAlive } from '../lib/ipc'
 
 const browserViews = new Map<WebContents, BrowserView>()
 const detachWindows = new Map<WebContents, BrowserWindow>()
@@ -82,6 +83,43 @@ const isBrowserWindowAlive = (win?: BrowserWindow | null) => {
     } catch {
         return false
     }
+}
+
+/**
+ * 按 URL 归属插件窗口：createBrowserWindow 由插件页/插件后端直接创建，
+ * 主进程没有注册表，只能靠「窗口 URL 落在插件根目录下」或 httpEntry 路径反推。
+ */
+const pluginOfWindow = (plugins: PluginRecord[], win: BrowserWindow): PluginRecord | null => {
+    let url = ''
+    try {
+        url = win.webContents.getURL()
+    } catch {
+        return null
+    }
+    if (url.startsWith('file://')) {
+        let urlPath = url.slice('file://'.length)
+        try {
+            urlPath = decodeURIComponent(urlPath)
+        } catch {}
+        for (const p of plugins) {
+            const root = p.runtime?.root
+            if (!root) {
+                continue
+            }
+            const cleanRoot = root.replace(/[\\/]+$/, '')
+            if (urlPath === cleanRoot || urlPath.startsWith(cleanRoot + '/')) {
+                return p
+            }
+        }
+        return null
+    }
+    // httpEntry 插件：/plugin/<Name>/...
+    for (const p of plugins) {
+        if (url.includes(`/plugin/${p.name}/`)) {
+            return p
+        }
+    }
+    return null
 }
 
 /**
@@ -256,26 +294,61 @@ export const ManagerWindow = {
         }
     },
     async _pluginActionCodeEnd() {
-        if (mainPluginActionCode.view) {
-            AppRuntime.mainWindow.removeBrowserView(mainPluginActionCode.view)
-            removeBrowserViews(mainPluginActionCode.view)
-            if (ManagerPlugin.isDevelopmentCheck(mainPluginActionCode.view._plugin, 'keepCodeDevTools')) {
-                PluginLog.info(mainPluginActionCode.view._plugin.name, 'ManagerWindow.KeepCodeDevTools', {
+        const view = mainPluginActionCode.view
+        const plugin = view?._plugin || null
+        if (view) {
+            try {
+                AppRuntime.mainWindow.removeBrowserView(view)
+            } catch {}
+            removeBrowserViews(view)
+            if (plugin && ManagerPlugin.isDevelopmentCheck(plugin, 'keepCodeDevTools')) {
+                PluginLog.info(plugin.name, 'ManagerWindow.KeepCodeDevTools', {
                     action: mainPluginActionCode.action,
                     codeData: mainPluginActionCode.codeData,
                 })
             } else {
-                // @ts-ignore
-                mainPluginActionCode.view.webContents?.destroy()
-                mainPluginActionCode.view = null
+                try {
+                    // @ts-ignore
+                    view.webContents?.destroy()
+                } catch {}
             }
         }
+        mainPluginActionCode.view = null
         mainPluginActionCode.action = null
         mainPluginActionCode.codeData = null
         mainPluginActionCode.items = []
+        if (view) {
+            // 代码列表视图已经销毁：必须通知渲染层退出 code 模式，
+            // 否则主输入框会把后续输入全部路由给已销毁的视图（所有插件都搜不到）
+            try {
+                await executeHooks(AppRuntime.mainWindow, 'PluginCodeExit', {})
+            } catch (e) {
+                Log.error('ManagerWindow.PluginCodeExit', e + '')
+            }
+        }
+    },
+    /** 只关闭主窗口里的代码列表视图（不影响同样在主窗口里打开的插件窗口） */
+    async closeCodeView() {
+        if (!mainPluginActionCode.view) {
+            return false
+        }
+        await this._pluginActionCodeEnd()
+        return true
     },
     async _viewCodeCallJs(js: string) {
-        return await mainPluginActionCode.view.webContents.executeJavaScript(`(async()=>{ ${js} })();`)
+        const view = mainPluginActionCode.view
+        if (!isBrowserViewAlive(view)) {
+            throw 'CodeViewNotReady'
+        }
+        try {
+            return await view.webContents.executeJavaScript(`(async()=>{ ${js} })();`)
+        } catch (e) {
+            // 视图在求值途中被销毁（插件 close / 重载）是正常时序，给稳定的错误码
+            if (!isBrowserViewAlive(view)) {
+                throw 'CodeViewDisposed'
+            }
+            throw e
+        }
     },
     async actionCodeExecute(id: string | null = null, keywords: string | null = null) {
         // 代码列表关闭后，渲染层仍可能有一次 debounce 的 searchActionCode 到达
@@ -303,6 +376,10 @@ export const ManagerWindow = {
             )
             if (!value) {
                 value = { command: 'none' } as ActionCodeExecuteResult
+            }
+            // 插件可能在 execute 里 redirect / 关闭自己，视图此时已经销毁
+            if (!isBrowserViewAlive(mainPluginActionCode.view)) {
+                return
             }
             if (hasLoading) {
                 await executeHooks(AppRuntime.mainWindow, 'PluginCodeSetting', {
@@ -333,24 +410,30 @@ export const ManagerWindow = {
                     items: value.items,
                 })
             } else if ('close' === value.command) {
-                await this.close()
+                // 只关代码列表视图：插件可能在同一个 execute 里 redirect 打开了别的窗口，
+                // 不能把刚打开的窗口一起关掉
+                if (!(await this.closeCodeView())) {
+                    await this.close()
+                }
                 AppRuntime.mainWindow.hide()
             } else if ('error' === value.command) {
                 await executeHooks(AppRuntime.mainWindow, 'PluginCodeSetting', {
                     error: value.error,
                 })
             } else if ('clear' === value.command) {
-                await this.close()
+                await this.closeCodeView()
             } else if ('none' === value.command) {
                 // do nothing
             } else {
                 throw `ManagerWindow.OpenActionCode.CommandError:${value.command}`
             }
         } catch (e) {
-            await executeHooks(AppRuntime.mainWindow, 'PluginCodeSetting', {
-                error: e + '',
-            })
-            PluginLog.error(mainPluginActionCode.view._plugin.name, 'Code.Error', {
+            try {
+                await executeHooks(AppRuntime.mainWindow, 'PluginCodeSetting', {
+                    error: e + '',
+                })
+            } catch {}
+            PluginLog.error(mainPluginActionCode.view?._plugin?.name || 'Unknown', 'Code.Error', {
                 error: e + '',
                 action: mainPluginActionCode.action,
             })
@@ -480,6 +563,11 @@ export const ManagerWindow = {
         readyData['type'] = option.type
         if (option.type === 'action' && singleton) {
             for (const v of this.listBrowserViews()) {
+                // 代码列表视图不算「插件已打开」：它只是主输入框里的内联列表，
+                // 插件在 code 动作里 redirect 时应该照常打开插件窗口
+                if (v === mainPluginActionCode.view) {
+                    continue
+                }
                 if (v._plugin.name === plugin.name) {
                     if (!v._window) {
                         continue
@@ -663,7 +751,7 @@ export const ManagerWindow = {
             },
             option,
         )
-        if (mainWindowView && (!plugin || mainWindowView._plugin.name === plugin.name)) {
+        if (mainWindowView && (!plugin || mainWindowView._plugin?.name === plugin.name)) {
             await executePluginHooks(mainWindowView, 'PluginExit', null).then()
             await executeHooks(AppRuntime.mainWindow, 'PluginExit', {
                 openForNext: option.openForNext,
@@ -673,8 +761,8 @@ export const ManagerWindow = {
             // @ts-ignore
             mainWindowView.webContents?.destroy()
             mainWindowView = null
-        } else if (mainPluginActionCode.view && (!plugin || mainPluginActionCode.view._plugin.name === plugin.name)) {
-            await executeHooks(AppRuntime.mainWindow, 'PluginCodeExit', {})
+        } else if (mainPluginActionCode.view && (!plugin || mainPluginActionCode.view._plugin?.name === plugin.name)) {
+            // _pluginActionCodeEnd 内部会广播 PluginCodeExit 并复位代码列表状态
             await this._pluginActionCodeEnd()
         } else {
             // detach的插件窗口
@@ -1639,7 +1727,64 @@ export const ManagerWindow = {
         if (mainWindowView && (!name || mainWindowView._plugin?.name === name) && isBrowserViewAlive(mainWindowView)) {
             await pushView(mainWindowView, 'main')
         }
+        // 插件用 createBrowserWindow 直接开的窗口（挂件、独立预览等）
+        const plugins = await ManagerPlugin.list()
+        for (const win of this.listPluginBrowserWindows(plugins, name)) {
+            const wc = win.webContents
+            let state: any = {}
+            try {
+                state = await wc.executeJavaScript(
+                    `({readyState: document.readyState, url: location.href, title: document.title})`,
+                    true,
+                )
+            } catch {
+                // ignore
+            }
+            result.push({
+                name: pluginOfWindow(plugins, win)?.name || '?',
+                type: 'browserWindow',
+                url: state.url || '',
+                title: state.title || '',
+                readyState: state.readyState || '',
+                alive: isWebContentsAlive(wc),
+            })
+        }
         return result
+    },
+
+    /**
+     * 插件用 createBrowserWindow 打开的窗口由渲染层直接创建，主进程没有注册表，
+     * 只能按窗口 URL 是否落在插件根目录下来归属。
+     */
+    listPluginBrowserWindows(plugins: PluginRecord[], name?: string): BrowserWindow[] {
+        const windows: BrowserWindow[] = []
+        for (const win of BrowserWindow.getAllWindows()) {
+            if (!isBrowserWindowAlive(win)) {
+                continue
+            }
+            if (win === AppRuntime.mainWindow || win === AppRuntime.fastPanelWindow) {
+                continue
+            }
+            if (detachWindows.has(win.webContents)) {
+                continue
+            }
+            try {
+                if (win.webContents.getType() !== 'window') {
+                    continue
+                }
+            } catch {
+                continue
+            }
+            const plugin = pluginOfWindow(plugins, win)
+            if (!plugin) {
+                continue
+            }
+            if (name && plugin.name !== name) {
+                continue
+            }
+            windows.push(win)
+        }
+        return windows
     },
 
     /** Close all windows/views of a plugin (detach + main view + embedded views). */
@@ -1672,6 +1817,14 @@ export const ManagerWindow = {
                 } catch {}
             }
             closed.push('view')
+        }
+        // createBrowserWindow 开的窗口：不用等插件心跳超时
+        const plugins = await ManagerPlugin.list()
+        for (const win of this.listPluginBrowserWindows(plugins, name)) {
+            try {
+                win.close()
+                closed.push('browserWindow')
+            } catch {}
         }
         return { closed }
     },

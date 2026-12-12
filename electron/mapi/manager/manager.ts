@@ -24,6 +24,7 @@ import { ReUtil, StrUtil } from '../../lib/util'
 import { Events } from '../event/main'
 import { ManagerEditor } from './editor'
 import { cloneDeep } from 'lodash'
+import { AppsMain } from '../app/main'
 
 type SearchRequest = {
     id: string
@@ -79,6 +80,10 @@ export const Manager = {
         if (!plugin) {
             return
         }
+        if (plugin.enabled === false) {
+            AppsMain.toast(`插件「${plugin.title || plugin.name}」已停用，先启用再使用`, { status: 'warning' })
+            return
+        }
         if (!action.runtime) {
             action.runtime = {
                 searchScore: 0,
@@ -129,7 +134,7 @@ export const Manager = {
             if (!custom || !custom.length) {
                 return p
             }
-            return {...p, actions: [...(p.actions || []), ...custom]}
+            return { ...p, actions: [...(p.actions || []), ...custom] }
         })
         return plugins
     },
@@ -276,7 +281,32 @@ export const Manager = {
             let runtimeMatch = null
             let matchFiles = []
             for (const m of a.matches) {
-                if (m.type === ActionMatchTypeEnum.REGEX) {
+                if (m.type === ActionMatchTypeEnum.TEXT) {
+                    // 纯字符串 matches 在安装时已归一化成 TEXT，这里必须和 searchActions 一样处理，
+                    // 否则「启动器」直接看 matchActions 的场景（快搜面板 / 编辑器打开方式 / redirect）
+                    // 会漏掉 text 关键词
+                    if (!keywords) {
+                        continue
+                    }
+                    if ('minLength' in m && keywords.length < m.minLength) {
+                        continue
+                    }
+                    if ('maxLength' in m && keywords.length > m.maxLength) {
+                        continue
+                    }
+                    const textMatch = PinyinUtil.match((m as ActionMatchText).text, keywords)
+                    if (textMatch.matched && textMatch.similarity > searchScoreMax) {
+                        searchScoreMax = textMatch.similarity
+                        runtimeSearchTitleMatched = textMatch.inputMark
+                        runtimeMatch = m
+                    }
+                } else if (m.type === ActionMatchTypeEnum.KEY) {
+                    if (keywords && (m as ActionMatchKey).key === keywords) {
+                        searchScoreMax = 1
+                        runtimeSearchTitleMatched = PinyinUtil.mark(keywords)
+                        runtimeMatch = m
+                    }
+                } else if (m.type === ActionMatchTypeEnum.REGEX) {
                     if (!keywords) {
                         continue
                     }

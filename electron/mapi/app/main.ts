@@ -16,6 +16,7 @@ import { makeLoading } from './loading'
 import { SetupMain } from './setup'
 import { makeToast } from './toast'
 import { flattenToWhite } from '../../lib/screenshot'
+import { InstanceLifecycle } from '../../lib/instanceLifecycle'
 import { makeClipboardItem } from '../../lib/clipboard'
 
 /** 将 NativeImage 截图中透明像素合成到白色背景，返回 base64 编码的 PNG */
@@ -40,6 +41,7 @@ const getCurrentWindow = (window, e) => {
 }
 
 const quit = () => {
+    InstanceLifecycle.markQuit('app:quit')
     app.quit()
 }
 
@@ -148,6 +150,28 @@ ipcMain.handle(
         windowSetSize(name, width, height, option)
     },
 )
+
+/** 读窗口真实 bounds（截图工具用来「放大前记下、截完还原并校验」） */
+ipcMain.handle('window:getBounds', (event, name?: string | null) => {
+    const win = getWindowByName(name)
+    if (!win || win.isDestroyed()) return null
+    const b = win.getBounds()
+    return { x: b.x, y: b.y, width: b.width, height: b.height, visible: win.isVisible() }
+})
+
+ipcMain.handle('window:show', (event, name?: string | null) => {
+    const win = getWindowByName(name)
+    if (!win || win.isDestroyed()) return false
+    win.show()
+    return true
+})
+
+ipcMain.handle('window:hideByName', (event, name?: string | null) => {
+    const win = getWindowByName(name)
+    if (!win || win.isDestroyed()) return false
+    win.hide()
+    return true
+})
 
 ipcMain.handle('window:close', (event, name: string) => {
     getWindowByName(name)?.close()

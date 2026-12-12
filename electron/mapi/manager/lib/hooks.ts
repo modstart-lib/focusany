@@ -1,6 +1,7 @@
 import { BrowserView, BrowserWindow } from 'electron'
 import { AppsMain } from '../../app/main'
 import { PluginRecord } from '../../../../src/types/Manager'
+import { isWebContentsAlive } from './ipc'
 
 type PluginHookType =
     | never
@@ -46,7 +47,16 @@ export const executePluginHooks = async (view: BrowserView, hook: PluginHookType
             console.log('executePluginHooks.on${hook}.error', e);
         }
     }`
-    return view.webContents?.executeJavaScript(evalJs)
+    // 插件视图/窗口可能在钩子执行途中被销毁（关闭、重装），
+    // 这类「Render frame was disposed」不能让调用方变成未处理拒绝
+    if (!isWebContentsAlive(view?.webContents)) {
+        return
+    }
+    try {
+        return await view.webContents.executeJavaScript(evalJs)
+    } catch {
+        return
+    }
 }
 
 export const executeHooks = async (win: BrowserWindow, hook: HookType, data?: any) => {
@@ -58,7 +68,14 @@ export const executeHooks = async (win: BrowserWindow, hook: HookType, data?: an
             console.log('executeHooks.on${hook}.error', e);
         }
     }`
-    return win.webContents?.executeJavaScript(evalJs)
+    if (!isWebContentsAlive(win?.webContents)) {
+        return
+    }
+    try {
+        return await win.webContents.executeJavaScript(evalJs)
+    } catch {
+        return
+    }
 }
 
 export const executeDarkMode = async (

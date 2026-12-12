@@ -31,7 +31,17 @@ import { listModels, modelChat, modelChatJson } from './llm'
 import { PluginLog } from './log'
 import { ManagerPluginPermission } from './permission'
 import { screenCapture } from './screenCapture'
-import { assetDownload, assetExists, assetDelete, assetProgress } from './asset'
+import { assetDownload, assetExists, assetDelete, assetProgress, AssetPermissionDeniedError } from './asset'
+import {
+    runtimeBin,
+    runtimeEnsure,
+    runtimeGet,
+    runtimeInstall,
+    runtimeList,
+    runtimeProgress,
+    runtimeRemove,
+    runtimeStatus,
+} from './runtime'
 
 const getHeadHeight = (win: BrowserWindow) => {
     if (win === AppRuntime.mainWindow) {
@@ -58,9 +68,8 @@ export const ManagerPluginEvent = {
         if (!(event in ManagerPluginEvent.pluginEvents)) {
             ManagerPluginEvent.pluginEvents[event] = []
         }
-        if (!ManagerPluginPermission.check(context._plugin, 'event', event)) {
-            return
-        }
+        // 渠道是 fire-and-forget，抛错不会回给插件，但会在宿主日志留下明确原因，不再是静默丢弃
+        ManagerPluginPermission.requireEvent(context._plugin, event)
         ManagerPluginEvent.pluginEvents[event].push(context)
         for (const e in ManagerPluginEvent.pluginEvents) {
             ManagerPluginEvent.pluginEvents[e] = ManagerPluginEvent.pluginEvents[e].filter((c) => {
@@ -344,9 +353,7 @@ export const ManagerPluginEvent = {
         return ManagerClipboard.snapshotFiles()
     },
     listClipboardItems: async (context: PluginContext, data: any) => {
-        if (!ManagerPluginPermission.checkPermit(context._plugin, 'ClipboardManage')) {
-            throw new Error('Missing permission: ClipboardManage')
-        }
+        ManagerPluginPermission.requireClipboardManage(context._plugin, 'listClipboardItems')
         let { option } = data
         option = Object.assign(
             {
@@ -357,9 +364,7 @@ export const ManagerPluginEvent = {
         return await ManagerClipboard.list(option.limit)
     },
     deleteClipboardItem: async (context: PluginContext, data: any) => {
-        if (!ManagerPluginPermission.checkPermit(context._plugin, 'ClipboardManage')) {
-            throw new Error('Missing permission: ClipboardManage')
-        }
+        ManagerPluginPermission.requireClipboardManage(context._plugin, 'deleteClipboardItem')
         const { timestamp } = data
         if (!timestamp) {
             throw new Error('Timestamp is required to delete clipboard item.')
@@ -367,9 +372,7 @@ export const ManagerPluginEvent = {
         return await ManagerClipboard.delete(timestamp)
     },
     clearClipboardItems: async (context: PluginContext, data: any) => {
-        if (!ManagerPluginPermission.checkPermit(context._plugin, 'ClipboardManage')) {
-            throw new Error('Missing permission: ClipboardManage')
-        }
+        ManagerPluginPermission.requireClipboardManage(context._plugin, 'clearClipboardItems')
         return await ManagerClipboard.clear()
     },
     shellBeep: async (context: PluginContext, data: any) => {
@@ -535,11 +538,14 @@ export const ManagerPluginEvent = {
         const { action } = data
         const plugin = context._plugin
         await ManagerConfig.addCustomAction(plugin, action)
+        // 动态注册的动作要立刻能被主输入框搜到，不能等 1 小时内存缓存过期
+        await ManagerPlugin.clearCache()
     },
     removeAction: async (context: PluginContext, data: any) => {
         const { name } = data
         const plugin = context._plugin
         await ManagerConfig.removeCustomAction(plugin, name)
+        await ManagerPlugin.clearCache()
     },
 
     callPage: async (context: PluginContext, data_: any) => {
@@ -831,9 +837,7 @@ export const ManagerPluginEvent = {
     },
 
     apiPost: async (context: PluginContext, data: any) => {
-        if (!ManagerPluginPermission.check(context._plugin, 'basic', 'Api')) {
-            return
-        }
+        ManagerPluginPermission.requireApi(context._plugin, 'apiPost')
         const { url, body, option } = data
         const res = await UserApi.post(url, body || {}, {
             throwException: false,
@@ -843,18 +847,14 @@ export const ManagerPluginEvent = {
 
     // file
     fileExists: async (context: PluginContext, data: any): Promise<boolean> => {
-        if (!ManagerPluginPermission.check(context._plugin, 'basic', 'File')) {
-            return false
-        }
+        ManagerPluginPermission.requireFile(context._plugin, 'file.exists')
         const { path } = data
         return await Files.exists(path, {
             isDataPath: false,
         })
     },
     fileRead: async (context: PluginContext, data: any) => {
-        if (!ManagerPluginPermission.check(context._plugin, 'basic', 'File')) {
-            return
-        }
+        ManagerPluginPermission.requireFile(context._plugin, 'file.read')
         const { path, format } = data
         if ('buffer' === format) {
             return await Files.readBuffer(path)
@@ -869,9 +869,7 @@ export const ManagerPluginEvent = {
         })
     },
     fileWrite: async (context: PluginContext, data: any) => {
-        if (!ManagerPluginPermission.check(context._plugin, 'basic', 'File')) {
-            return
-        }
+        ManagerPluginPermission.requireFile(context._plugin, 'file.write')
         let { path, data: content, option } = data
         option = Object.assign(
             {
@@ -892,9 +890,7 @@ export const ManagerPluginEvent = {
         return await Files.writeBuffer(path, content)
     },
     fileRemove: async (context: PluginContext, data: any): Promise<void> => {
-        if (!ManagerPluginPermission.check(context._plugin, 'basic', 'File')) {
-            return
-        }
+        ManagerPluginPermission.requireFile(context._plugin, 'file.remove')
         const { path } = data
         return await Files.deletes(path, {
             isDataPath: false,
@@ -906,9 +902,7 @@ export const ManagerPluginEvent = {
         return ext ? ext : ''
     },
     fileWriteTemp: async (context: PluginContext, data_: any) => {
-        if (!ManagerPluginPermission.check(context._plugin, 'basic', 'File')) {
-            return
-        }
+        ManagerPluginPermission.requireFile(context._plugin, 'file.writeTemp')
         let { ext, data, option } = data_
         option = Object.assign(
             {
@@ -931,27 +925,53 @@ export const ManagerPluginEvent = {
     // asset
     assetDownload: async (context: PluginContext, data: any): Promise<void> => {
         if (!ManagerPluginPermission.check(context._plugin, 'basic', 'File')) {
-            return
+            throw new AssetPermissionDeniedError(context._plugin.name, 'download')
         }
         return await assetDownload(context, data)
     },
     assetExists: async (context: PluginContext, data: any): Promise<boolean> => {
         if (!ManagerPluginPermission.check(context._plugin, 'basic', 'File')) {
-            return false
+            throw new AssetPermissionDeniedError(context._plugin.name, 'exists')
         }
         return await assetExists(context, data)
     },
     assetDelete: async (context: PluginContext, data: any): Promise<void> => {
         if (!ManagerPluginPermission.check(context._plugin, 'basic', 'File')) {
-            return
+            throw new AssetPermissionDeniedError(context._plugin.name, 'delete')
         }
         return await assetDelete(context, data)
     },
     assetProgress: async (context: PluginContext, data: any) => {
         if (!ManagerPluginPermission.check(context._plugin, 'basic', 'File')) {
-            return null
+            throw new AssetPermissionDeniedError(context._plugin.name, 'progress')
         }
         return await assetProgress(context, data)
+    },
+
+    // runtime（运行时依赖：插件声明 + 宿主确认，不设 File 权限门槛）
+    runtimeList: async (context: PluginContext, data: any) => {
+        return await runtimeList(context, data)
+    },
+    runtimeStatus: async (context: PluginContext, data: any) => {
+        return await runtimeStatus(context, data)
+    },
+    runtimeGet: async (context: PluginContext, data: any) => {
+        return await runtimeGet(context, data)
+    },
+    runtimeEnsure: async (context: PluginContext, data: any) => {
+        return await runtimeEnsure(context, data)
+    },
+    runtimeInstall: async (context: PluginContext, data: any) => {
+        return await runtimeInstall(context, data)
+    },
+    runtimeBin: async (context: PluginContext, data: any) => {
+        return await runtimeBin(context, data)
+    },
+    runtimeRemove: async (context: PluginContext, data: any) => {
+        return await runtimeRemove(context, data)
+    },
+    runtimeProgress: async (context: PluginContext, data: any) => {
+        return await runtimeProgress(context, data)
     },
 
     // db

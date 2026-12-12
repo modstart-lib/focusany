@@ -262,13 +262,16 @@ const {
 
 // 代码列表动作（如文件搜索）：命中匹配规则后直接在主窗口里展开原生列表，
 // 不需要用户再按一次回车（uTools 的「输入即搜」体验）。
+// 纯文本关键词命中的动作只会出现在 searchActions 里，两个列表都要看。
 watch(
-    () => manager.matchActions,
-    (list) => {
+    () => [manager.matchActions, manager.searchActions],
+    () => {
         if (manager.activePlugin) {
             return
         }
-        const auto = (list || []).find((a) => a.type === 'code' && a.data && a.data.autoOpen)
+        const auto = [...(manager.matchActions || []), ...(manager.searchActions || [])].find(
+            (a) => a.type === 'code' && a.data && a.data.autoOpen,
+        )
         if (auto) {
             doOpenAction(auto)
         }
@@ -280,10 +283,13 @@ const isOsx = ref(false)
 onBeforeMount(async () => {
     isOsx.value = window.$mapi.app.isPlatform('osx')
     testActionSet('mainResult.loaded', () => true)
+    // 主输入框搜索的测试入口（与真实输入走同一条 store → IPC → autoOpen 链路）
+    testActionSet('mainSearch.doSearch', (keywords: string) => manager.search(keywords))
 })
 
 onUnmounted(() => {
     testActionUnset('mainResult.loaded')
+    testActionUnset('mainSearch.doSearch')
 })
 
 const { webUserAgent, viewActions } = useViewOperate('main')

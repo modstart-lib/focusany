@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="heroTitle heroDesc">
+  <title id="heroTitle">FocusAny — an AI toolbox one shortcut away</title>
+  <desc id="heroDesc">Left: the project name and promise — one shortcut opens a toolbar where you search files, launch mini apps, ask AI and run workflows in the same input box. Right: the toolbar after typing "markdown", listing three matching mini apps.</desc>
+
+  <rect width="1200" height="420" rx="28" fill="#EDF1F7"/>
+
+  <g id="hero-identity">
+    <circle cx="61" cy="106" r="4" fill="#265BD7"/>
+    <text x="76" y="112" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" letter-spacing="1.4" fill="#5A6473">OPEN SOURCE · ELECTRON + VUE 3 · APACHE-2.0</text>
+
+    <text x="56" y="184" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="66" font-weight="700" fill="#111111">FocusAny</text>
+
+    <text x="56" y="236" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="32" font-weight="600" fill="#111111">Every tool, one shortcut away</text>
+
+    <text x="56" y="278" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="21" fill="#5A6473">Search files, launch mini apps, ask AI, run workflows —</text>
+    <text x="56" y="308" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="21" fill="#5A6473">all from the same input box.</text>
+
+    <text x="56" y="366" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" fill="#7A8494">macOS · Windows · Linux     40+ LLM providers</text>
+  </g>
+
+  <g id="hero-window">
+    <rect x="642" y="46" width="508" height="344" rx="18" fill="#111111" opacity="0.06"/>
+    <rect x="636" y="40" width="508" height="344" rx="18" fill="#FFFFFF" stroke="#D8DFEA"/>
+
+    <rect x="660" y="62" width="22" height="22" rx="7" fill="#111111"/>
+    <circle cx="667" cy="69" r="2" fill="#FFFFFF"/>
+    <circle cx="675" cy="69" r="2" fill="#FFFFFF"/>
+    <text x="694" y="80" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" font-weight="600" fill="#111111">FocusAny</text>
+    <rect x="1052" y="61" width="68" height="24" rx="12" fill="#F1F4F9"/>
+    <text x="1086" y="78" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" fill="#5A6473">⌥ Space</text>
+
+    <rect x="660" y="100" width="460" height="52" rx="12" fill="#F3F6FB" stroke="#E3E8F0"/>
+    <circle cx="688" cy="122" r="6.5" fill="none" stroke="#9AA3B2" stroke-width="2"/>
+    <line x1="693" y1="127" x2="699" y2="133" stroke="#9AA3B2" stroke-width="2" stroke-linecap="round"/>
+
+    <g id="hero-row-1">
+      <text x="660" y="182" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" fill="#7A8494">3 mini apps matched</text>
+      <rect x="660" y="192" width="460" height="48" rx="10" fill="#E9EFFB" stroke="#CFDCF7"/>
+      <rect x="672" y="200" width="32" height="32" rx="8" fill="#FFFFFF" stroke="#D9E4FA"/>
+      <text x="688" y="222" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="700" fill="#265BD7">M</text>
+      <text x="716" y="222" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="20" font-weight="600" fill="#111111">Super Markdown</text>
+      <rect x="1078" y="205" width="28" height="22" rx="6" fill="#FFFFFF" stroke="#CFDCF7"/>
+      <text x="1092" y="221" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#265BD7">↵</text>
+    </g>
+
+    <g id="hero-row-2">
+      <rect x="660" y="250" width="460" height="48" rx="10" fill="#F7F9FC" stroke="#EFF3F8"/>
+      <rect x="672" y="258" width="32" height="32" rx="8" fill="#FFFFFF" stroke="#E6EBF3"/>
+      <text x="688" y="280" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="700" fill="#265BD7">W</text>
+      <text x="716" y="280" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="20" font-weight="600" fill="#111111">Markdown for WeChat</text>
+    </g>
+
+    <g id="hero-row-3">
+      <rect x="660" y="308" width="460" height="48" rx="10" fill="#F7F9FC" stroke="#EFF3F8"/>
+      <rect x="672" y="316" width="32" height="32" rx="8" fill="#FFFFFF" stroke="#E6EBF3"/>
+      <text x="688" y="338" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="700" fill="#265BD7">M</text>
+      <text x="716" y="338" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="20" font-weight="600" fill="#111111">Mind map editor</text>
+    </g>
+  </g>
+
+  <g id="hero-query">
+    <text x="716" y="133" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="21" fill="#111111">markdown</text>
+    <rect x="832" y="112" width="2.5" height="24" fill="#265BD7"/>
+  </g>
+</svg>

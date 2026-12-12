@@ -2,6 +2,7 @@ import path from 'path'
 import fs from 'fs'
 import { Files } from '../../file/main'
 import { PluginContext } from '../type'
+import { downloadFile, DownloadSourceInput, clearPartFiles } from '../download'
 
 type AssetProgress = {
     total: number
@@ -14,6 +15,24 @@ type AssetProgress = {
 
 const downloadProgressMap = new Map<string, AssetProgress>()
 
+/**
+ * 缺少 File 权限时的稳定错误码。
+ * message 形如 `AssetPermissionDenied: 插件「X」的 asset.download 需要 File 权限…`，
+ * 插件可用 error.code 或 message.startsWith('AssetPermissionDenied') 判断。
+ */
+export class AssetPermissionDeniedError extends Error {
+    code = 'AssetPermissionDenied'
+
+    constructor(pluginName: string, api: string) {
+        super(
+            `插件「${pluginName}」调用 asset.${api} 需要 File 权限，` +
+                `请在 config.json 的 permissions 里加上 "File" 后重新安装`,
+        )
+        // name 即错误码：页面侧看到的 message 形如 `AssetPermissionDenied: 插件「X」…`
+        this.name = 'AssetPermissionDenied'
+    }
+}
+
 const getKey = (pluginName: string, pluginFilePath: string) => `${pluginName}::${pluginFilePath}`
 
 const getPluginRoot = (context: PluginContext): string | null => {
@@ -23,9 +42,11 @@ const getPluginRoot = (context: PluginContext): string | null => {
     return null
 }
 
+/** 未指定超时时的连接空闲超时（秒） */
+const DEFAULT_IDLE_TIMEOUT = 60
+
 export const assetDownload = async (context: PluginContext, data: any): Promise<void> => {
     const { url, pluginFilePath, options } = data
-    const timeout = (options?.timeout ?? 3600) * 1000
 
     const pluginRoot = getPluginRoot(context)
     if (!pluginRoot) {
@@ -41,10 +62,6 @@ export const assetDownload = async (context: PluginContext, data: any): Promise<
         fs.mkdirSync(targetDir, { recursive: true })
     }
 
-    // Download to temp file first, then move to final location
-    const ext = path.extname(pluginFilePath) || 'tmp'
-    const tempFile = await Files.temp(ext, 'asset-download')
-
     const progress: AssetProgress = {
         total: 0,
         completed: 0,
@@ -54,90 +71,35 @@ export const assetDownload = async (context: PluginContext, data: any): Promise<
     }
     downloadProgressMap.set(key, progress)
 
-    const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), timeout)
+    // 多镜像：url 允许字符串或字符串数组（老插件传字符串照旧）
+    const sources: DownloadSourceInput[] = Array.isArray(url) ? url : [url]
 
     try {
-        const res = await fetch(url, {
-            method: 'GET',
-            headers: { 'User-Agent': 'FocusAny' },
-            signal: controller.signal,
+        const result = await downloadFile({
+            sources,
+            dest: targetPath,
+            sha256: options?.sha256,
+            size: options?.size,
+            concurrency: options?.concurrency,
+            timeoutMs: (options?.timeout ?? DEFAULT_IDLE_TIMEOUT) * 1000,
+            onProgress: (p) => {
+                progress.total = p.total
+                progress.completed = p.completed
+                progress.percent = p.percent
+                progress.speed = p.speed
+            },
         })
 
-        if (!res.ok) {
-            throw new Error(`DownloadError:${url}`)
-        }
-
-        const contentLength = res.headers.get('content-length')
-        const totalSize = contentLength ? parseInt(contentLength, 10) : 0
-        progress.total = totalSize
-
-        const reader = res.body!.getReader()
-        const fileStream = fs.createWriteStream(tempFile)
-
-        let lastCompleted = 0
-        let lastTime = Date.now()
-
-        const pump = async () => {
-            while (true) {
-                const { done, value } = await reader.read()
-                if (done) break
-
-                fileStream.write(value)
-
-                const now = Date.now()
-                progress.completed += value.length
-                if (totalSize > 0) {
-                    progress.percent = Math.round((progress.completed / totalSize) * 100)
-                }
-                const elapsed = (now - lastTime) / 1000
-                if (elapsed > 0.1) {
-                    progress.speed = Math.round((progress.completed - lastCompleted) / elapsed)
-                    lastCompleted = progress.completed
-                    lastTime = now
-                }
-            }
-        }
-
-        await pump()
-        clearTimeout(timeoutId)
-
-        await new Promise<void>((resolve, reject) => {
-            fileStream.end((err) => {
-                if (err) {
-                    reject(err)
-                    return
-                }
-                // Move temp file to final plugin path
-                if (fs.existsSync(targetPath)) {
-                    fs.unlinkSync(targetPath)
-                }
-                fs.renameSync(tempFile, targetPath)
-
-                progress.status = 'completed'
-                progress.percent = 100
-                progress.completed = progress.total
-                resolve()
-            })
-        })
+        progress.status = 'completed'
+        progress.percent = 100
+        progress.total = result.bytes
+        progress.completed = result.bytes
+        progress.speed = 0
     } catch (e: any) {
-        clearTimeout(timeoutId)
         progress.status = 'failed'
-        progress.error = e.message || '' + e
-
-        // Clean up temp file on failure
-        if (fs.existsSync(tempFile)) {
-            try {
-                fs.unlinkSync(tempFile)
-            } catch (_) {
-                // ignore cleanup error
-            }
-        }
-
-        if (e.name === 'AbortError') {
-            throw new Error('Download timeout')
-        }
-        throw e
+        progress.speed = 0
+        progress.error = e?.message || String(e)
+        throw e instanceof Error ? e : new Error(String(e))
     }
 }
 
@@ -157,6 +119,8 @@ export const assetDelete = async (context: PluginContext, data: any): Promise<vo
 
     const targetPath = path.join(pluginRoot, pluginFilePath)
     await Files.deletes(targetPath, { isDataPath: false })
+    // 顺带清掉断点续传留下的临时文件
+    await clearPartFiles(targetPath)
 
     // Clear progress tracking
     const key = getKey(context._plugin.name, pluginFilePath)

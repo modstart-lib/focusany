@@ -1,245 +1,117 @@
-# 🎯 FocusAny - AI-Powered Productivity Launcher
+<p align="center">
+  <img src="./assets/readme/hero-en.gif" width="100%" alt="FocusAny: one shortcut opens the toolbar, typing markdown lists matching mini apps">
+</p>
 
-<div align="center">
-  <img src="./demo/image/home.png" alt="FocusAny Main Interface" width="800"/>
-</div>
+<p align="center">
+  <a href="./README.md">中文</a> ·
+  <a href="https://focusany.com">Download</a> ·
+  <a href="./storage/I18nDocument/en/插件开发/插件开发指南.md">Plugin guide</a> ·
+  <a href="./sdk/README.md">SDK</a> ·
+  <a href="./skills/focusany-cli/SKILL.md">CLI</a>
+</p>
 
-> [🇨🇳 中文](README.md) | [🇺🇸 English](README.en-US.md)
-
-<div align="center">
-  <img src="https://img.shields.io/badge/Framework-TS%2BVue3%2BElectron-blue" alt="Framework"/>
+<p align="center">
   <a href="https://focusany.com"><img src="https://img.shields.io/badge/WEB-focusany.com-blue" alt="Website"/></a>
   <a href="https://github.com/modstart-lib/focusany"><img src="https://img.shields.io/github/stars/modstart-lib/focusany.svg" alt="GitHub Stars"/></a>
   <a href="https://gitee.com/modstart-lib/focusany"><img src="https://gitee.com/modstart-lib/focusany/badge/star.svg" alt="Gitee Stars"/></a>
-  <a href="https://gitcode.com/modstart-lib/focusany"><img src="https://gitcode.com/modstart-lib/focusany/star/badge.svg" alt="GitCode Stars"/></a>
-  <img src="https://img.shields.io/badge/License-Apache%202.0-green" alt="License"/>
-</div>
+  <img src="https://img.shields.io/badge/License-Apache%202.0-green" alt="Apache-2.0"/>
+</p>
 
-## ✨ Introduction
+FocusAny is a toolbar for your desktop: one global shortcut opens it, and the same input box searches files, launches mini apps, asks AI and runs workflows. Installers are available for macOS, Windows and Linux.
 
-**FocusAny** is an open-source AI productivity tool that combines **global search, plugin ecosystem, LLM integration, MCP protocol, and visual workflow automation** into one powerful desktop app. Whether you need quick file access, clipboard management, screenshot tools, AI chat across 40+ providers, or automated workflow orchestration — FocusAny has you covered.
+## What the input box does
 
-> 🎯 **Mission**: Be your "second brain" — an infinitely extensible productivity hub.
+- **Search and launch**: files, folders and mini apps in one list, with pinyin and fuzzy matching. The file, image or text you have selected is passed in as context.
+- **Mini apps**: install from the plugin store, import a ZIP, or point at a local development folder. Once installed a mini app opens in its own window, like any other desktop app.
+- **AI chat**: 40+ providers built in, including OpenAI, Claude, Gemini, DeepSeek, Qwen, Kimi, Doubao, GLM and SiliconFlow. Fill in an API key and it works; local Ollama and LM Studio connect the same way.
+- **Workflows**: drag nodes onto a canvas. A flow starts from a manual, scheduled or event trigger, and nodes run commands, JavaScript, conditions, LLM calls or tools from a plugin.
 
-🚀 **Global Search** | 🔌 **Plugin Ecosystem** | 🤖 **40+ LLM Providers** | ⚡ **MCP Protocol** | 🎨 **Visual Workflow**
+## Screens
 
-## 📋 Features
+The plugin store; everything installs from here:
 
-### 🎯 Core Capabilities
+<p align="center">
+  <img src="./assets/readme/shots/store.png" width="100%" alt="Plugin store, grouped by use case with a featured list">
+</p>
 
-| Feature | Description |
-|---------|-------------|
-| **Global Search** | Instant search with pinyin fuzzy matching, context-aware (current file/image/text/window) |
-| **Quick Panel** | Hotkey-activated action panel, follows your cursor |
-| **AI LLM Integration** | 40+ built-in providers (OpenAI / Claude / Gemini / DeepSeek / Qwen, etc.), custom providers & models |
-| **MCP Protocol** | Built-in MCP server (127.0.0.1:61000), plugin tools exposed to AI via standardized protocol |
-| **Visual Workflow** | Drag-and-drop automation engine (triggers + conditions + LLM calls + commands) |
-| **Plugin Ecosystem** | Install from store / local ZIP / dev directory — as easy as browser extensions |
-| **Clipboard History** | Real-time monitoring (text/image/file), encrypted storage, search & WebDAV sync |
-| **Screenshot & Recording** | Built-in screenshot, screen recording, color picker, screen lock |
-| **File Management** | Quick file launch, file explorer integration, WebDAV remote sync |
-| **Window Management** | Global hotkeys, detachable windows, cursor-tracked positioning |
-| **Dark Mode** | Eye-friendly dark theme |
-| **Cross-Platform** | Supports **macOS / Windows / Linux** |
+The workflow canvas, where nodes pass values by variable and each run keeps a log:
 
-## 🔌 Plugin Ecosystem
+<p align="center">
+  <img src="./assets/readme/shots/workflow_edit.png" width="100%" alt="Workflow canvas: manual trigger, command, JavaScript, condition, LLM archive">
+</p>
 
-FocusAny features a rich plugin ecosystem covering document editing, design, development tools, and utilities. Plugins can be installed via **one-click from the store**, **imported from local ZIP**, or **loaded from a dev directory**. Developers can build plugins quickly with `focusany-sdk`.
+## Plugins are written once, then reused by AI
 
-### 🎪 Plugin Store
+A plugin declares its actions, match rules and MCP tools in `config.json`. FocusAny collects those tools into a local MCP server, so the same tool answers both the toolbar and an outside MCP client:
 
-<div align="center">
-  <img src="./demo/image/store.png" alt="Plugin Store" width="800"/>
-</div>
+<p align="center">
+  <img src="./assets/readme/how-it-works-en.svg" width="100%" alt="A plugin declares tools, FocusAny exposes them over a local MCP server, and AI clients call them; workflow nodes call the same tools">
+</p>
 
-### 📦 Featured Plugins
+The server listens on `http://127.0.0.1:61000/mcp`, POST for RPC and GET for SSE, bound to localhost only. Point an MCP-capable client at it (Claude Desktop, Cursor, your own agent) and the tools your plugins already ship become callable, without implementing them again.
 
-<table width="100%">
-  <thead>
-    <tr>
-      <th width="33%">📝 Super Markdown</th>
-      <th width="33%">📋 Smart Clipboard</th>
-      <th width="33%">🌐 Translate</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><img src="./demo/image/Markdown.png" alt="Markdown" style="width:100%; border-radius: 8px;"/></td>
-      <td><img src="./demo/image/Clipboard.png" alt="Clipboard" style="width:100%; border-radius: 8px;"/></td>
-      <td><img src="./demo/image/Translate.png" alt="Translate" style="width:100%; border-radius: 8px;"/></td>
-    </tr>
-  </tbody>
-  <thead>
-    <tr>
-      <th>🧠 Mind Map (Kityminder)</th>
-      <th>📊 Diagram Editor (mxGraph)</th>
-      <th>🔮 JSON Visualizer (JsonCrack)</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><img src="./demo/image/KityminderEditor.png" alt="Kityminder" style="width:100%; border-radius: 8px;"/></td>
-      <td><img src="./demo/image/MxgraphEditor.png" alt="mxGraph" style="width:100%; border-radius: 8px;"/></td>
-      <td><img src="./demo/image/JsonCrack.png" alt="JsonCrack" style="width:100%; border-radius: 8px;"/></td>
-    </tr>
-  </tbody>
-  <thead>
-    <tr>
-      <th>🎨 tldraw Whiteboard</th>
-      <th>✏️ Excalidraw Whiteboard</th>
-      <th>🖼️ Fabric Image Editor</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><img src="./demo/image/TldrawEditor.png" alt="tldraw" style="width:100%; border-radius: 8px;"/></td>
-      <td><img src="./demo/image/ExcalidrawEditor.png" alt="Excalidraw" style="width:100%; border-radius: 8px;"/></td>
-      <td><img src="./demo/image/FabricEditor.png" alt="Fabric" style="width:100%; border-radius: 8px;"/></td>
-    </tr>
-  </tbody>
-  <thead>
-    <tr>
-      <th>🖼️ Image Beautifier</th>
-      <th>🎨 Photopea (Online PS)</th>
-      <th>🔐 Password Manager</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><img src="./demo/image/ImageBeautifier.png" alt="ImageBeautifier" style="width:100%; border-radius: 8px;"/></td>
-      <td><img src="./demo/image/Photopea.png" alt="Photopea" style="width:100%; border-radius: 8px;"/></td>
-      <td><img src="./demo/image/Password.png" alt="Password" style="width:100%; border-radius: 8px;"/></td>
-    </tr>
-  </tbody>
-  <thead>
-    <tr>
-      <th>🔢 OTP Two-Factor Auth</th>
-      <th>🛠️ Ctool Developer Toolbox</th>
-      <th>📝 Markdown WeChat Format</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><img src="./demo/image/Otp.png" alt="OTP" style="width:100%; border-radius: 8px;"/></td>
-      <td><img src="https://ms-assets.modstart.com/data/image/2024/12/22/42330_u3my_6770.png" alt="Ctool" style="width:100%; border-radius: 8px;"/></td>
-      <td><img src="./demo/image/MarkdownWechat.png" alt="MarkdownWechat" style="width:100%; border-radius: 8px;"/></td>
-    </tr>
-  </tbody>
+<p align="center">
+  <img src="./assets/readme/shots/system_mcp.png" width="82%" alt="MCP page in settings: the server URL and the list of registered tools">
+</p>
+
+## Picked plugins
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="./assets/readme/shots/jsoncrack.png" width="100%" alt="JsonCrack viewer"/><br/><sub>JsonCrack viewer</sub></td>
+    <td align="center" width="50%"><img src="./assets/readme/shots/markdownwechat.png" width="100%" alt="Markdown for WeChat"/><br/><sub>Markdown for WeChat</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="./assets/readme/shots/kitymindereditor.png" width="100%" alt="Mind map editor"/><br/><sub>Mind map editor</sub></td>
+    <td align="center"><img src="./assets/readme/shots/imagebeautifier.png" width="100%" alt="Image beautifier"/><br/><sub>Image beautifier</sub></td>
+  </tr>
 </table>
 
-💡 **Growing Fast**: New plugins are added regularly. Developers can publish and monetize their own plugins via the FocusAny SDK.
+The store also carries Super Markdown, Clipboard, Translate, Excalidraw, Photopea, a password manager, OTP two-factor codes and the Ctool developer toolbox. Plugins are built with the SDK and can be published as free or paid.
 
-### 💻 Plugin Development
+## Getting started
 
-FocusAny provides a complete SDK (`focusany-sdk`) supporting Vue / React and other frameworks. Plugins declare capabilities via `config.json` (actions, match rules, MCP tools, permissions, etc.).
+### Install
+
+Download the installer for your system from [focusany.com](https://focusany.com) and set your global shortcut on first launch.
+
+### Run from source
+
+Node.js 20 and a toolchain for native modules:
 
 ```bash
-npx focusany release-prepare   # Pre-publish config check
-```
-
-## 🤖 AI LLM & MCP
-
-FocusAny ships with built-in **AI LLM** and **MCP (Model Context Protocol)** support:
-
-### 40+ LLM Providers
-
-Use hundreds of models out of the box:
-
-**Global**: OpenAI / Anthropic Claude / Google Gemini / Groq / Mistral / Perplexity / xAI Grok / Nvidia / GitHub Models
-
-**China**: DeepSeek / Qwen / GLM (Zhipu) / Moonshot (Kimi) / Baichuan / Yi (01.AI) / Stepfun / Doubao (Volcengine) / Tencent Hunyuan / Baidu ERNIE / iFlytek Spark / 360 Brain / SiliconFlow / Ollama / LM Studio
-
-### MCP Protocol (Model Context Protocol)
-
-Built-in MCP server at `127.0.0.1:61000` with **HTTP + SSE** dual protocol support. All plugin-registered MCP tools are accessible to any MCP-compatible AI client.
-
-<div align="center">
-  <img src="./demo/image/system_mcp.png" alt="MCP Settings" width="800"/>
-</div>
-
-## ⚡ Visual Workflow
-
-Drag-and-drop automation engine for creating complex workflows without coding:
-
-- **Triggers**: Manual / Timer (Cron) / Event-based
-- **Node Types**: Command execution / JavaScript / Conditions / LLM calls / MCP plugin tools
-- **Variables**: Auto-pass data between nodes with `${variable}` syntax
-- **Run Logs**: Real-time execution tracking
-
-<div align="center">
-  <img src="./demo/image/workflow.png" alt="Workflow" width="800"/>
-</div>
-
-## 🚀 Quick Start
-
-### 📦 Installation
-
-Visit the [FocusAny Website](https://focusany.com) to download the installation package for your system. Install with one click and start using!
-
-### 🛠️ Development
-
-> ⚠️ Only tested with Node.js 20
-
-#### Prerequisites
-
-**Ubuntu/Debian:**
-```bash
+# Ubuntu / Debian
 sudo apt install -y make gcc g++ python3
+
+# Windows: install Visual Studio 2019 with "Desktop Development with C++"
+# macOS: install Python 3
 ```
-
-**Windows:**
-- Install Visual Studio 2019 with the "Desktop Development with C++" workload
-
-**macOS:**
-- Install Python 3
-
-#### Commands
 
 ```bash
-# Install dependencies
 npm install
-
-# Start development mode
-npm run dev
-
-# Build for production
-npm run build
+npm run dev      # development
+npm run build    # production build
 ```
 
+For plugin work, `npx focusany release-prepare` checks the configuration before publishing; a plugin declares its capabilities in `config.json`. See the [plugin guide](./storage/I18nDocument/en/插件开发/插件开发指南.md).
 
-## 🤝 Community
+## Limits
 
-> Please mention "FocusAny" when adding friends
+- Tested on Node.js 20 only; newer versions are unverified.
+- Plugins run in their own window and can call the APIs the main process exposes, so check where a plugin comes from before installing it.
+- The MCP server binds to `127.0.0.1` and does not accept remote connections.
 
-<table width="100%">
-  <thead>
-    <tr>
-      <th width="50%">💬 WeChat Group</th>
-      <th>🗣️ QQ Group</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><img src="https://open.tecmz.com/code_dynamic/wx" alt="微信群" style="width:100%; border-radius: 8px;"/></td>
-      <td><img src="https://open.tecmz.com/code_dynamic/qq" alt="QQ群" style="width:100%; border-radius: 8px;"/></td>
-    </tr>
-  </tbody>
-</table>
+## Contributing
 
-### 🌟 Support Us
+- Star it on [GitHub](https://github.com/modstart-lib/focusany) / [Gitee](https://gitee.com/modstart-lib/focusany) / [GitCode](https://gitcode.com/modstart-lib/focusany)
+- Report a bug or ask for a feature in [Issues](https://github.com/modstart-lib/focusany/issues)
+- Documentation fixes and pull requests are welcome
 
-- ⭐ Star us on [GitHub](https://github.com/modstart-lib/focusany) / [Gitee](https://gitee.com/modstart-lib/focusany) / [GitCode](https://gitcode.com/modstart-lib/focusany)
-- 🐛 Report bugs or suggest features → [Open an Issue](https://github.com/modstart-lib/focusany/issues)
-- 🔌 Build a plugin → Check out `/sdk` directory and `focusany-sdk`
-- 📖 Improve docs → PRs welcome
+<p align="center">
+  <img src="https://open.tecmz.com/code_dynamic/wx" width="220" alt="WeChat group, mention FocusAny when adding"/>
+  <img src="https://open.tecmz.com/code_dynamic/qq" width="220" alt="QQ group"/>
+</p>
 
-## 📄 License
+## License
 
-This project is open-sourced under the [Apache-2.0](LICENSE) license. **Free to use, modify, and distribute commercially.**
-
----
-
-<div align="center">
-  <p>⭐ If this project helps you, please give us a Star!</p>
-  <p>💝 Thanks to all contributors and users for your support</p>
-</div>
+Apache-2.0. Use it, change it, ship it commercially.

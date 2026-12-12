@@ -1,5 +1,5 @@
 import electronRemote from '@electron/remote'
-import { ipcRenderer, shell } from 'electron'
+import { ipcRenderer, shell, webUtils } from 'electron'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -8,6 +8,8 @@ import { isMac } from '../lib/env'
 import { EncodeUtil, FileUtil, HotKeyUtil, StrUtil, TimeUtil } from '../lib/util'
 const t = (key: string): string => (zhCN as any)[key] || key
 
+const STOCK_ERROR_NAMES = ['Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'EvalError', 'URIError']
+
 const ipcSendSync = (type: string, data?: any) => {
     executeHook('Log', `${type}`, data)
     const result = ipcRenderer.sendSync('FocusAny.Plugin', {
@@ -15,18 +17,24 @@ const ipcSendSync = (type: string, data?: any) => {
         data,
     })
     executeHook('Log', `${type}.result`, result)
-    if (result instanceof Error) throw result
+    if (result instanceof Error) throw normalizeIpcError(result)
     return result
 }
 
 const ipcSendAsync = async (type: string, data?: any) => {
     executeHook('Log', `${type}`, data)
-    const result = await ipcRenderer.invoke('FocusAny.Plugin.Async', {
-        type,
-        data,
-    })
+    let result: any
+    try {
+        result = await ipcRenderer.invoke('FocusAny.Plugin.Async', {
+            type,
+            data,
+        })
+    } catch (e) {
+        executeHook('Log', `${type}.error`, e)
+        throw normalizeIpcError(e)
+    }
     executeHook('Log', `${type}.result`, result)
-    if (result instanceof Error) throw result
+    if (result instanceof Error) throw normalizeIpcError(result)
     return result
 }
 
@@ -71,6 +79,35 @@ const executeHook = (hook: string, ...data: any[]) => {
     if (FocusAny.hooks[hook]) {
         FocusAny.hooks[hook](...data)
     }
+}
+
+/**
+ * 把主进程抛回来的错误整理成插件可直接判断的形状：
+ * 「Error invoking remote method 'FocusAny.Plugin.Async': Error: Code: 中文说明」→「Code: 中文说明」
+ * 并在 message 以稳定错误码开头时把错误码挂到 error.code 上。
+ * sync 通道的 Error 经过结构化克隆会丢掉自定义属性，只留下 name，所以 name 也当作错误码来源。
+ */
+const normalizeIpcError = (e: any): Error => {
+    const raw = (e && e.message) || String(e)
+    let message = raw
+        .replace(/^Error invoking remote method '[^']*':\s*/, '')
+        .replace(/^(?:[A-Za-z_$][\w$]*Error):\s*/, '')
+        .replace(/^(?:Error|TypeError|RangeError|SyntaxError|ReferenceError):\s*/, '')
+    const match = message.match(/^([A-Za-z][A-Za-z0-9_.]{2,}):/)
+    const nameCode =
+        e && typeof e.name === 'string' && !STOCK_ERROR_NAMES.includes(e.name) && /^[A-Za-z][A-Za-z0-9_.]{2,}$/.test(e.name)
+            ? e.name
+            : null
+    const error: any = e instanceof Error ? e : new Error(message)
+    if (message !== raw) {
+        error.message = message
+    }
+    if (match) {
+        error.code = match[1]
+    } else if (nameCode) {
+        error.code = nameCode
+    }
+    return error
 }
 
 export const FocusAny = {
@@ -429,11 +466,26 @@ export const FocusAny = {
         if (url.startsWith('file://') || url.startsWith('http://') || url.startsWith('https://')) {
             win.loadURL(url)
         } else {
-            win.loadFile(url)
+            // 相对路径按插件根目录解析（与后端 sdk.createBrowserWindow 一致），
+            // 否则 loadFile 会按应用目录解析，窗口空白且无法归属到插件
+            const target = path.isAbsolute(url) ? url : path.join(pluginRoot, url)
+            win.loadFile(target)
         }
         win.on('closed', () => {
             win = undefined
         })
+        // Electron 没有 isSkipTaskbar() / isTransparent() getter，补上供挂件插件自证
+        const windowState = {
+            skipTaskbar: !!(options as any).skipTaskbar,
+            transparent: !!(options as any).transparent,
+        }
+        const rawSetSkipTaskbar = win.setSkipTaskbar.bind(win)
+        ;(win as any).setSkipTaskbar = (flag: boolean) => {
+            windowState.skipTaskbar = !!flag
+            rawSetSkipTaskbar(!!flag)
+        }
+        ;(win as any).isSkipTaskbar = () => windowState.skipTaskbar
+        ;(win as any).isTransparent = () => windowState.transparent
         win.once('ready-to-show', () => {
             win.show()
         })
@@ -481,17 +533,42 @@ export const FocusAny = {
             timeout: number
         },
     ): Promise<any> {
-        option = Object.assign({
-            timeout: 10 * 1000,
-        })
+        // 默认 30s：之前 1 秒无条件 resolve(null)，任何超过 1 秒的后端事件都拿不到结果
+        const timeout = (option && option.timeout) || 30 * 1000
         return new Promise((resolve, reject) => {
             const id = StrUtil.randomString(16)
+            const resultEvent = `FocusAny.Event.${id}`
+            let settled = false
+            const finish = () => {
+                if (settled) {
+                    return false
+                }
+                settled = true
+                ipcRenderer.removeAllListeners(resultEvent)
+                return true
+            }
             const timeoutTimer = setTimeout(() => {
-                ipcRenderer.removeAllListeners(`FocusAny.Event.${id}`)
-                reject(new Error('timeout'))
-            }, option.timeout)
-            ipcRenderer.once(`FocusAny.Event.${id}`, (_event, result) => {
+                if (!finish()) {
+                    return
+                }
+                const error: any = new Error(
+                    `BackendTimeout: 后端事件「${event}」超过 ${Math.round(timeout / 1000)} 秒未返回`,
+                )
+                error.code = 'BackendTimeout'
+                reject(error)
+            }, timeout)
+            ipcRenderer.once(resultEvent, (_event, result) => {
+                if (!finish()) {
+                    return
+                }
                 clearTimeout(timeoutTimer)
+                if (result && typeof result === 'object' && result.__focusanyError) {
+                    const code = result.__focusanyError.code || 'BackendError'
+                    const error: any = new Error(`${code}: ${result.__focusanyError.message || ''}`)
+                    error.code = code
+                    reject(error)
+                    return
+                }
                 resolve(result)
             })
             ipcRenderer.send('FocusAny.Event', {
@@ -499,9 +576,6 @@ export const FocusAny = {
                 event,
                 data,
             })
-            setTimeout(() => {
-                resolve(null)
-            }, 1000)
         })
     },
 
@@ -717,6 +791,35 @@ export const FocusAny = {
         exists(path: string): Promise<boolean> {
             return ipcSendAsync('fileExists', { path })
         },
+        /**
+         * Electron 45 移除了 File.path：拖拽/选择得到的 File 对象要换成真实路径时用这个方法
+         * （内部调用 webUtils.getPathForFile）。取不到路径返回空字符串。
+         */
+        getPathForFile(file: File): string {
+            try {
+                if (!file) {
+                    return ''
+                }
+                return webUtils.getPathForFile(file) || ''
+            } catch (e) {
+                return ''
+            }
+        },
+        /** 拖拽进窗口时一次性拿到所有真实路径（dataTransfer 也可以是 DragEvent） */
+        getDroppedPaths(dataTransfer: DataTransfer | { files?: FileList } | null): string[] {
+            const files = dataTransfer && (dataTransfer as any).files
+            if (!files) {
+                return []
+            }
+            const paths: string[] = []
+            for (const file of Array.from(files as FileList)) {
+                const filePath = FocusAny.file.getPathForFile(file)
+                if (filePath) {
+                    paths.push(filePath)
+                }
+            }
+            return paths
+        },
         read(path: string, format?: 'string' | 'buffer' | 'base64'): Promise<string | Uint8Array> {
             return ipcSendAsync('fileRead', { path, format })
         },
@@ -747,17 +850,64 @@ export const FocusAny = {
     },
 
     asset: {
-        download(url: string, pluginFilePath: string, options?: { timeout?: number }): Promise<void> {
-            return ipcSendAsync('assetDownload', { url, pluginFilePath, options })
+        download(
+            url: string | string[],
+            pluginFilePath: string,
+            options?: {
+                timeout?: number
+                sha256?: string
+                size?: number
+                concurrency?: number
+            },
+        ): Promise<void> {
+            return ipcSendAsync('assetDownload', { url, pluginFilePath, options }).catch((e) => {
+                throw normalizeIpcError(e)
+            })
         },
         exists(pluginFilePath: string): Promise<boolean> {
-            return ipcSendAsync('assetExists', { pluginFilePath })
+            return ipcSendAsync('assetExists', { pluginFilePath }).catch((e) => {
+                throw normalizeIpcError(e)
+            })
         },
         delete(pluginFilePath: string): Promise<void> {
-            return ipcSendAsync('assetDelete', { pluginFilePath })
+            return ipcSendAsync('assetDelete', { pluginFilePath }).catch((e) => {
+                throw normalizeIpcError(e)
+            })
         },
         progress(pluginFilePath: string): Promise<AssetProgressResult | null> {
-            return ipcSendAsync('assetProgress', { pluginFilePath })
+            return ipcSendAsync('assetProgress', { pluginFilePath }).catch((e) => {
+                throw normalizeIpcError(e)
+            })
+        },
+    },
+
+    runtime: {
+        list(): Promise<FocusAnyRuntimeDeclared[]> {
+            return ipcSendAsync('runtimeList', {})
+        },
+        status(name: string): Promise<FocusAnyRuntimeDeclared | null> {
+            return ipcSendAsync('runtimeStatus', { name })
+        },
+        get(name: string, option?: { version?: string }): Promise<FocusAnyRuntimeInfo | null> {
+            return ipcSendAsync('runtimeGet', { name, option })
+        },
+        ensure(
+            name: string,
+            option?: { version?: string; force?: boolean; silent?: boolean },
+        ): Promise<FocusAnyRuntimeInfo> {
+            return ipcSendAsync('runtimeEnsure', { name, option })
+        },
+        install(name: string, option?: { version?: string }): Promise<FocusAnyRuntimeInfo> {
+            return ipcSendAsync('runtimeInstall', { name, option })
+        },
+        bin(name: string, binName: string, option?: { version?: string }): Promise<string> {
+            return ipcSendAsync('runtimeBin', { name, bin: binName, option })
+        },
+        remove(name: string, version?: string): Promise<{ removed: string[] }> {
+            return ipcSendAsync('runtimeRemove', { name, version })
+        },
+        progress(name: string, version?: string): Promise<FocusAnyRuntimeProgress | null> {
+            return ipcSendAsync('runtimeProgress', { name, version })
         },
     },
 

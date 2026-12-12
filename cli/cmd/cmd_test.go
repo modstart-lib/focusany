@@ -486,3 +486,37 @@ func TestPluginLogPluginName(t *testing.T) {
 		}
 	}
 }
+
+// --- runtime: 安装输出要能看出实际使用的加速通道 ----------------------------
+
+func TestPrintRuntimeInfoShowsChannels(t *testing.T) {
+	data := map[string]any{
+		"name":     "ffmpeg",
+		"version":  "7.0.2",
+		"root":     "/tmp/runtimes/ffmpeg/7.0.2/linux-x64",
+		"bins":     map[string]any{"ffmpeg": "/tmp/bin/ffmpeg"},
+		"channels": []any{"ghfast.top", "npmmirror"},
+	}
+	var err error
+	output := captureStdout(func() { err = printRuntimeInfo(data) })
+	if err != nil {
+		t.Fatalf("printRuntimeInfo failed: %v", err)
+	}
+	for _, want := range []string{"installed: ffmpeg 7.0.2", "source:    ghfast.top", "source:    npmmirror"} {
+		if !strings.Contains(output, want) {
+			t.Fatalf("output should contain %q, got:\n%s", want, output)
+		}
+	}
+}
+
+func TestPrintRuntimeInfoWithoutChannels(t *testing.T) {
+	data := map[string]any{"name": "python", "version": "3.12.16", "root": "/tmp/py"}
+	output := captureStdout(func() {
+		if err := printRuntimeInfo(data); err != nil {
+			t.Fatalf("printRuntimeInfo failed: %v", err)
+		}
+	})
+	if strings.Contains(output, "source:") {
+		t.Fatalf("output should not contain source lines when channels missing:\n%s", output)
+	}
+}

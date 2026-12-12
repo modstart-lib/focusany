@@ -101,6 +101,8 @@ export const PluginHttpMCP = {
         const tools: MCPToolsRecord[] = []
         const plugins = await ManagerPlugin.list()
         for (const plugin of plugins) {
+            // 停用的插件不对外暴露 MCP 工具
+            if (plugin.enabled === false) continue
             if (plugin.mcp) {
                 if (plugin.mcp.tools && Array.isArray(plugin.mcp.tools)) {
                     for (const tool of plugin.mcp.tools) {
@@ -127,6 +129,9 @@ export const PluginHttpMCP = {
         const plugin = await ManagerPlugin.get(pluginName)
         if (!plugin) {
             throw new Error('Plugin not found')
+        }
+        if (plugin.enabled === false) {
+            throw new Error(`PluginDisabled:${pluginName}`)
         }
         const result: any = await ManagerBackend.run(plugin, 'mcpTool', toolName, args || {}, { rejectIfError: true })
         if (!result) {

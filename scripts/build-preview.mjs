@@ -4,13 +4,17 @@
  * 用法: node scripts/build-preview.mjs
  *
  * 步骤:
- *   1. kill 所有 focusany 相关的 vite、electron 进程
+ *   1. 只清理「本工具自己启动」的 electron / vite（依据归属凭证与 owner 环境变量，
+ *      见 scripts/lib/dev-instance.mjs）；没有凭证的实例一律不动
+ *      —— 旧版这里用 `pkill -9 -f focusany-pro/node_modules/electron`，会把同机
+ *      其它会话正在使用的实例杀掉，这条路径已经收口
  *   2. 运行 prettier 格式化
  *   3. 运行 vite build
  */
 
-import {execSync, spawnSync} from 'node:child_process'
+import {spawnSync} from 'node:child_process'
 import {resolve} from 'node:path'
+import {killOwnedInstances, stopOwnedVite} from './lib/dev-instance.mjs'
 
 const ROOT = resolve(import.meta.dirname, '..')
 
@@ -31,21 +35,10 @@ function run(cmd, args, opts = {}) {
     }
 }
 
-// 1. 清理残留进程
-console.log('[buildPreview] 清理残留进程...')
-try {
-    execSync('pkill -9 -f "vite.*focusany" 2>/dev/null || true', {stdio: 'ignore'})
-} catch {}
-try {
-    execSync('pkill -9 -f "focusany-pro/node_modules/electron" 2>/dev/null || true', {stdio: 'ignore'})
-} catch {}
-try {
-    execSync('pkill -9 -f "focusany.*vite" 2>/dev/null || true', {stdio: 'ignore'})
-} catch {}
-// 确保端口释放
-try {
-    execSync('lsof -ti:3344 | xargs kill -9 2>/dev/null || true', {stdio: 'ignore'})
-} catch {}
+// 1. 清理残留进程（只清自己的）
+console.log('[buildPreview] 清理本工具自己的残留进程...')
+killOwnedInstances({root: ROOT})
+stopOwnedVite({root: ROOT})
 
 console.log('[buildPreview] 进程清理完成')
 

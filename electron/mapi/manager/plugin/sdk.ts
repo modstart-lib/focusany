@@ -219,6 +219,19 @@ export const PluginSdkCreate = (plugin: PluginRecord) => {
             win.on('closed', () => {
                 win = undefined
             })
+            // Electron 没有 isSkipTaskbar() / isTransparent() getter，挂件插件无法自证，
+            // 这里记录创建时的取值并补上两个 getter
+            const windowState = {
+                skipTaskbar: !!(options as any).skipTaskbar,
+                transparent: !!(options as any).transparent,
+            }
+            const rawSetSkipTaskbar = win.setSkipTaskbar.bind(win)
+            ;(win as any).setSkipTaskbar = (flag: boolean) => {
+                windowState.skipTaskbar = !!flag
+                rawSetSkipTaskbar(!!flag)
+            }
+            ;(win as any).isSkipTaskbar = () => windowState.skipTaskbar
+            ;(win as any).isTransparent = () => windowState.transparent
             win.once('ready-to-show', () => {
                 win.show()
             })
@@ -481,6 +494,33 @@ export const PluginSdkCreate = (plugin: PluginRecord) => {
                 return ManagerPluginEvent.dbStorageRemoveItem(context, { key })
             },
         },
+        /** 运行时依赖（ffmpeg / python 等）：只给路径，URL 与哈希由宿主掌握 */
+        runtime: {
+            async list(): Promise<any[]> {
+                return ManagerPluginEvent.runtimeList(context, {})
+            },
+            async status(name: string): Promise<any | null> {
+                return ManagerPluginEvent.runtimeStatus(context, { name })
+            },
+            async get(name: string, option?: { version?: string }): Promise<any | null> {
+                return ManagerPluginEvent.runtimeGet(context, { name, option })
+            },
+            async ensure(name: string, option?: { version?: string; force?: boolean; silent?: boolean }): Promise<any> {
+                return ManagerPluginEvent.runtimeEnsure(context, { name, option })
+            },
+            async install(name: string, option?: { version?: string }): Promise<any> {
+                return ManagerPluginEvent.runtimeInstall(context, { name, option })
+            },
+            async bin(name: string, binName: string, option?: { version?: string }): Promise<string> {
+                return ManagerPluginEvent.runtimeBin(context, { name, bin: binName, option })
+            },
+            async remove(name: string, version?: string): Promise<{ removed: string[] }> {
+                return ManagerPluginEvent.runtimeRemove(context, { name, version })
+            },
+            async progress(name: string, version?: string): Promise<any | null> {
+                return ManagerPluginEvent.runtimeProgress(context, { name, version })
+            },
+        },
         util: {
             randomString(length: number) {
                 return StrUtil.randomString(length)
@@ -517,7 +557,11 @@ export const PluginSdkCreate = (plugin: PluginRecord) => {
                     return async function (...args: any[]) {
                         try {
                             return await Promise.resolve(value.apply(obj, args))
-                        } catch (error) {
+                        } catch (error: any) {
+                            // 运行时依赖与权限错误码是插件判断安装状态 / 提示用户所必需的，不能被吞掉
+                            if (typeof error?.code === 'string' && /^(Runtime|[\w.]*PermissionDenied)/.test(error.code)) {
+                                throw error
+                            }
                             PluginLog.error(plugin.name, `SDK-${prop.toString()}`, {
                                 error: error + '',
                             })

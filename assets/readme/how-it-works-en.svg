@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="500" viewBox="0 0 1200 500" role="img" aria-labelledby="flowTitle flowDesc">
+  <title id="flowTitle">How FocusAny turns plugins into tools that AI and workflows can use</title>
+  <desc id="flowDesc">A mini app declares its actions and tools, FocusAny exposes them through a built-in MCP server at http://127.0.0.1:61000/mcp, and any MCP client can call them. Workflow nodes call the same tools, chained as trigger, command, JavaScript, condition, LLM, MCP tool and run log.</desc>
+
+  <rect width="1200" height="500" rx="26" fill="#EDF1F7"/>
+
+  <g id="flow-head">
+    <circle cx="61" cy="62" r="4" fill="#265BD7"/>
+    <text x="76" y="68" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" letter-spacing="1.4" fill="#5A6473">MECHANISM · MCP</text>
+    <text x="56" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="40" font-weight="700" fill="#111111">Write it once, use it from AI and workflows</text>
+    <text x="56" y="152" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#5A6473">A mini app declares actions and tools in config.json; FocusAny exposes them as MCP tools.</text>
+  </g>
+
+  <g id="flow-stage-1">
+    <rect x="56" y="182" width="320" height="164" rx="14" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="84" y="216" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" fill="#7A8494">① MINI APP / PLUGIN</text>
+    <text x="84" y="252" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="20" font-weight="600" fill="#111111">Super Markdown</text>
+    <text x="84" y="284" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="20" font-weight="600" fill="#111111">Clipboard</text>
+    <text x="84" y="316" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="20" font-weight="600" fill="#111111">Translate</text>
+  </g>
+
+  <g id="flow-arrow-1">
+    <line x1="392" y1="264" x2="416" y2="264" stroke="#265BD7" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M416 258 L427 264 L416 270 Z" fill="#265BD7"/>
+    <text x="410" y="248" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" fill="#7A8494">register</text>
+  </g>
+
+  <g id="flow-stage-2">
+    <rect x="440" y="182" width="320" height="164" rx="14" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="468" y="216" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" fill="#7A8494">② BUILT-IN MCP SERVER</text>
+    <rect x="468" y="234" width="264" height="40" rx="8" fill="#F3F6FB" stroke="#E3E8F0"/>
+    <text x="484" y="260" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" fill="#111111">127.0.0.1:61000/mcp</text>
+    <text x="468" y="304" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18" fill="#5A6473">HTTP + SSE</text>
+    <text x="468" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18" fill="#5A6473">local only, no cloud</text>
+  </g>
+
+  <g id="flow-arrow-2">
+    <line x1="776" y1="264" x2="800" y2="264" stroke="#265BD7" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M800 258 L811 264 L800 270 Z" fill="#265BD7"/>
+    <text x="794" y="248" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" fill="#7A8494">call</text>
+  </g>
+
+  <g id="flow-stage-3">
+    <rect x="824" y="182" width="320" height="164" rx="14" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="852" y="216" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" fill="#7A8494">③ ANY MCP CLIENT</text>
+    <text x="852" y="252" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="20" font-weight="600" fill="#111111">Claude Desktop</text>
+    <text x="852" y="284" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="20" font-weight="600" fill="#111111">Cursor / your agent</text>
+    <text x="852" y="316" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18" fill="#5A6473">or FocusAny's own chat</text>
+  </g>
+
+  <line x1="56" y1="384" x2="1144" y2="384" stroke="#D5DDEA"/>
+
+  <g id="flow-lane">
+    <text x="56" y="422" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" fill="#7A8494">WORKFLOW</text>
+
+    <rect x="164" y="402" width="86" height="36" rx="18" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="207" y="426" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" fill="#111111">Trigger</text>
+
+    <line x1="258" y1="420" x2="280" y2="420" stroke="#A9B4C6" stroke-width="2"/>
+    <path d="M280 415 L289 420 L280 425 Z" fill="#A9B4C6"/>
+
+    <rect x="298" y="402" width="98" height="36" rx="18" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="347" y="426" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" fill="#111111">Command</text>
+
+    <line x1="404" y1="420" x2="426" y2="420" stroke="#A9B4C6" stroke-width="2"/>
+    <path d="M426 415 L435 420 L426 425 Z" fill="#A9B4C6"/>
+
+    <rect x="444" y="402" width="128" height="36" rx="18" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="508" y="426" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" fill="#111111">JavaScript</text>
+
+    <line x1="580" y1="420" x2="602" y2="420" stroke="#A9B4C6" stroke-width="2"/>
+    <path d="M602 415 L611 420 L602 425 Z" fill="#A9B4C6"/>
+
+    <rect x="620" y="402" width="104" height="36" rx="18" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="672" y="426" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" fill="#111111">Condition</text>
+
+    <line x1="732" y1="420" x2="754" y2="420" stroke="#A9B4C6" stroke-width="2"/>
+    <path d="M754 415 L763 420 L754 425 Z" fill="#A9B4C6"/>
+
+    <rect x="772" y="402" width="74" height="36" rx="18" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="809" y="426" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" fill="#111111">LLM</text>
+
+    <line x1="854" y1="420" x2="876" y2="420" stroke="#A9B4C6" stroke-width="2"/>
+    <path d="M876 415 L885 420 L876 425 Z" fill="#A9B4C6"/>
+
+    <rect x="894" y="402" width="112" height="36" rx="18" fill="#E9EFFB" stroke="#CFDCF7"/>
+    <text x="950" y="426" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" fill="#1D46A8">MCP tool</text>
+
+    <line x1="1014" y1="420" x2="1036" y2="420" stroke="#A9B4C6" stroke-width="2"/>
+    <path d="M1036 415 L1045 420 L1036 425 Z" fill="#A9B4C6"/>
+
+    <rect x="1054" y="402" width="90" height="36" rx="18" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="1099" y="426" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" fill="#111111">Run log</text>
+  </g>
+</svg>

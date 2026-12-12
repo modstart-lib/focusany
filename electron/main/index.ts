@@ -18,9 +18,11 @@ import { ConfigMenu } from '../config/menu'
 import { ConfigTray } from '../config/tray'
 import { WindowConfig } from '../config/window'
 import { defaultDataRoot, loadClientConfig } from '../lib/clientConfig'
+import { removeDevClaim, writeDevClaim } from '../lib/devClaim'
 import { DevToolsManager } from '../lib/devtools'
 import { Diagnostics } from '../lib/diagnostics'
 import { isMac, isWin, isPackaged } from '../lib/env'
+import { InstanceLifecycle } from '../lib/instanceLifecycle'
 import { preloadDefault, rendererLoadPath } from '../lib/env-main'
 import { AppPosition } from '../mapi/app/lib/position'
 import { AppsMain } from '../mapi/app/main'
@@ -36,6 +38,9 @@ const focusanyDataRoot = loadClientConfig().dataRoot
 if (!fs.existsSync(focusanyDataRoot)) {
     fs.mkdirSync(focusanyDataRoot, { recursive: true })
 }
+// 实例生命周期记录必须尽可能早：dataRoot 一确定就初始化（读上次状态 + 挂信号钩子），
+// 单实例锁有结果后再落 start 记录。详见 electron/lib/instanceLifecycle.ts
+InstanceLifecycle.init(focusanyDataRoot)
 // NOTE: do NOT redirect app.setPath('userData') / user-data-dir here.
 // Electron/Chromium system data (Cache, Cookies, Preferences, Local Storage,
 // Session Storage, ...) stays in the OS-default userData; FocusAny business
@@ -84,9 +89,18 @@ process.on('unhandledRejection', (reason) => {
 if (process.platform === 'win32') app.setAppUserModelId(app.getName())
 
 if (!app.requestSingleInstanceLock()) {
+    // 第二个实例：记录「拿锁失败」后按原语义退出，方便排查「为什么点了没反应」
+    InstanceLifecycle.recordStart({ singleInstanceLock: false, dataRoot: focusanyDataRoot })
+    InstanceLifecycle.finish('single-instance-lock-failed')
     app.quit()
     process.exit(0)
 }
+InstanceLifecycle.recordStart({ singleInstanceLock: true, dataRoot: focusanyDataRoot })
+
+// 归属凭证：只有抢到单实例锁的实例才写。`make dev` / 测试脚本清理上次残留时，
+// 依据这份凭证（pid + 启动时间 + owner + CDP 端口）判断「是不是自己人」，
+// 避免误杀同机其它会话正在使用的实例。开发模式外不会写。详见 electron/lib/devClaim.ts。
+writeDevClaim()
 
 // app.disableHardwareAcceleration();
 // app.setAccessibilitySupportEnabled(true)
@@ -270,16 +284,22 @@ app.whenReady()
     })
 
 app.on('before-quit', (event) => {
+    InstanceLifecycle.markQuit('before-quit')
     if (!(app as any).forceQuit && isPackaged) {
         event.preventDefault()
     }
 })
 
 app.on('will-quit', () => {
+    InstanceLifecycle.finish()
+    // 主日志里留一行「确实走到了 will-quit」，与 instance-lifecycle 的 graceful:true 互相印证
+    Log.info('Quitting', { reason: InstanceLifecycle.exitReason() })
+    removeDevClaim()
     MAPI.destroy()
 })
 
 app.on('window-all-closed', () => {
+    InstanceLifecycle.markQuit('window-all-closed')
     if (process.platform !== 'darwin') app.quit()
 })
 

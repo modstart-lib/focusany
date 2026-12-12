@@ -4,6 +4,7 @@ import { AppRuntime } from '../mapi/env'
 import { AppConfig } from '../../src/config'
 import { t } from './lang'
 import { isLinux, isMac } from '../lib/env'
+import { InstanceLifecycle } from '../lib/instanceLifecycle'
 import { AppsMain } from '../mapi/app/main'
 
 let tray = null
@@ -21,6 +22,7 @@ const hideApp = () => {
 }
 
 const quitApp = () => {
+    InstanceLifecycle.markQuit('tray-menu')
     ;(app as any).forceQuit = true
     app.quit()
 }

@@ -13,11 +13,11 @@ import {
 import { Files } from '../../file/main'
 import { preloadDefault, preloadPluginDefault, rendererDistPath, rendererIsUrl } from '../../../lib/env-main'
 import { SystemEventBus } from '../../event/systemEventBus'
+import fs from 'node:fs'
 import { join } from 'node:path'
 import { KVDBMain } from '../../kvdb/main'
 import { CommonConfig } from '../../../config/common'
 import { MemoryCacheUtil, StrUtil, UIUtil, VersionUtil } from '../../../lib/util'
-import { MiscMain } from '../../misc/main'
 import { platformName } from '../../../lib/env'
 import { AppConfig } from '../../../../src/config'
 import { WindowConfig } from '../../../config/window'
@@ -26,6 +26,11 @@ import { ManagerConfig } from '../config/config'
 import { ManagerBackend } from '../backend'
 import { session } from 'electron'
 import { PluginHttp } from './http'
+import { isValidRange } from '../runtime/semver'
+import { Log } from '../../log/main'
+import { ManagerPluginState } from './state'
+import { ManagerPluginData } from './data'
+import { installFromDir, installFromFileOrDir, installPackage, inspectPackage, PluginInstallHost } from './install'
 
 type PluginInfo = {
     type: PluginType
@@ -33,6 +38,49 @@ type PluginInfo = {
     version: string
     root: string
     config: PluginRecord
+    /** 安装时间（毫秒），旧记录没有时用 config.json 的修改时间兜底 */
+    installedAt?: number
+    /** 安装来源（ZIP 包路径），只用于展示 */
+    sourceFile?: string | null
+}
+
+export type PluginUninstallResult = {
+    name: string
+    /** 真正删掉的路径（安装目录、数据目录） */
+    removed: string[]
+    /** 保留下来的路径（开发目录，或按选择保留的数据目录） */
+    kept: string[]
+    /** 删掉的数据目录里的数据库文档数 */
+    docsRemoved: number
+    /** 保留的数据概况（默认保留，方便日后「清理插件数据」） */
+    data: {
+        dir: string
+        dirExists: boolean
+        dirSize: number
+        storageKeys: number
+        docCount: number
+    }
+}
+
+/** 归一化插件声明的运行时依赖：补默认值、去掉非法项 */
+const normalizeRuntimes = (input: any): PluginRecord['runtimes'] => {
+    if (!Array.isArray(input)) return []
+    const out: NonNullable<PluginRecord['runtimes']> = []
+    for (const item of input) {
+        if (!item || typeof item.name !== 'string' || !/^[a-z0-9][a-z0-9._-]*$/.test(item.name)) continue
+        out.push({
+            name: item.name,
+            version: typeof item.version === 'string' && item.version.trim() ? item.version.trim() : '*',
+            optional: !!item.optional,
+            platform:
+                Array.isArray(item.platform) && item.platform.length
+                    ? item.platform.filter((p: any) => ['win', 'osx', 'linux'].includes(p))
+                    : ['win', 'osx', 'linux'],
+            title: typeof item.title === 'string' ? item.title : undefined,
+            reason: typeof item.reason === 'string' ? item.reason : undefined,
+        })
+    }
+    return out
 }
 
 export const ManagerPlugin = {
@@ -302,6 +350,10 @@ export const ManagerPlugin = {
             plugin.development,
         )
 
+        if (plugin.runtimes !== undefined) {
+            plugin.runtimes = normalizeRuntimes(plugin.runtimes)
+        }
+
         plugin.type = option.type
         plugin.env = PluginEnv.PROD
 
@@ -347,16 +399,24 @@ export const ManagerPlugin = {
 
         return plugin
     },
-    async configCheck(config: any) {
+    async configCheck(config: any, option?: { ignoreExists?: boolean }) {
+        option = Object.assign(
+            {
+                ignoreExists: false,
+            },
+            option,
+        )
         if (!config) {
             throw `PluginFormatError:-1`
         }
         if (!config.name || !config.version) {
             throw `PluginFormatError:-2`
         }
-        const existsP = await this.get(config.name)
-        if (existsP) {
-            throw `PluginAlreadyExists : ${config.name}`
+        if (!option.ignoreExists) {
+            const existsP = await this.get(config.name)
+            if (existsP) {
+                throw `PluginAlreadyExists : ${config.name}`
+            }
         }
         if (!config.platform) {
             config.platform = ['win', 'osx', 'linux']
@@ -376,104 +436,75 @@ export const ManagerPlugin = {
         if (!config.editionRequire.includes('pro')) {
             throw `PluginEditionNotMatch:-1:${config.name}`
         }
-    },
-    async parsePackage(file: string, option?: {}) {
-        option = Object.assign({}, option)
-        if (!file.endsWith('.zip')) {
-            throw `PluginFormatError:-3`
-        }
-        let config = null
-        try {
-            config = await MiscMain.getZipFileContent(file, 'config.json')
-        } catch (e) {
-            throw `PluginFormatError:-4`
-        }
-        if (!config) {
-            throw `PluginFormatError:-5`
-        }
-        try {
-            config = JSON.parse(config as string)
-        } catch (e) {
-            throw `PluginFormatError:-6`
-        }
-        if (!config) {
-            throw `PluginFormatError:-7`
-        }
-        if (!config.name || !config.version) {
-            throw `PluginFormatError:-8`
-        }
-        const target = await Files.fullPath(`plugin/${config.name}`)
-        return {
-            name: config.name,
-            version: config.version,
-            target,
-        }
-    },
-    async installFromFileOrDir(fileOrPath: string, type?: PluginType) {
-        let guessType = type || PluginType.DIR
-        if (
-            !(await Files.isDirectory(fileOrPath, {
-                isDataPath: false,
-            }))
-        ) {
-            if (fileOrPath.endsWith('config.json')) {
-                fileOrPath = fileOrPath.replace(/[\/\\]config.json$/, '')
-            } else {
-                guessType = PluginType.ZIP
-                const { name, version, target } = await this.parsePackage(fileOrPath)
-                const plugin = await ManagerPlugin.get(name)
-                if (
-                    await Files.exists(target, {
-                        isDataPath: false,
-                    })
-                ) {
-                    if (!plugin) {
-                        await Files.deletes(target, {
-                            isDataPath: false,
-                        })
-                    }
+        // 运行时声明只做结构校验，不联网（ZIP 离线安装不能被网络卡住）
+        if (config.runtimes !== undefined) {
+            if (!Array.isArray(config.runtimes)) {
+                throw `PluginRuntimesInvalid:${config.name}`
+            }
+            for (const item of config.runtimes) {
+                if (!item || typeof item.name !== 'string' || !/^[a-z0-9][a-z0-9._-]*$/.test(item.name)) {
+                    throw `PluginRuntimesInvalid:${config.name}`
                 }
-                try {
-                    await MiscMain.unzip(fileOrPath, target)
-                    fileOrPath = target
-                } catch (e) {
-                    throw 'PluginInstallError'
+                if (item.version !== undefined && !isValidRange(String(item.version))) {
+                    throw `PluginRuntimesInvalid:${config.name}:${item.name}`
+                }
+                if (
+                    item.platform !== undefined &&
+                    (!Array.isArray(item.platform) ||
+                        item.platform.some((p: any) => !['win', 'osx', 'linux'].includes(p)))
+                ) {
+                    throw `PluginRuntimesInvalid:${config.name}:${item.name}`
                 }
             }
         }
-        return await this.install(fileOrPath, type || guessType)
     },
-    async install(root: string, type: PluginType) {
-        const p = await this._readPluginInfo(root)
-        if (!p) {
-            throw `PluginNotValid : ${root}`
+    async installFromFileOrDir(
+        fileOrPath: string,
+        type?: PluginType,
+        option?: {
+            /** 允许用同 id 的新包覆盖升级（界面安装默认允许） */
+            upgrade?: boolean
+            /** 来源展示用（ZIP 包路径等） */
+            sourceFile?: string
+        },
+    ) {
+        return await installFromFileOrDir(this.installHost(), fileOrPath, type, option)
+    },
+    /** 只查看插件包信息（不落盘安装）：用于安装前的「覆盖升级」确认 */
+    async inspectPackage(file: string) {
+        return await inspectPackage(this.installHost(), file)
+    },
+    /** 安装 ZIP 包（覆盖升级语义见 install.ts） */
+    async installPackage(file: string, option: { upgrade: boolean; sourceFile?: string }) {
+        return await installPackage(this.installHost(), file, option)
+    },
+    installHost(): PluginInstallHost {
+        return {
+            get: (name: string) => this.get(name),
+            readPluginInfo: (root: string) => this._readPluginInfo(root),
+            configCheck: (config: any, checkOption?: { ignoreExists?: boolean }) =>
+                this.configCheck(config, checkOption),
+            initIfNeed: (plugin: PluginRecord, initOption: any) => this.initIfNeed(plugin, initOption),
+            saveRecord: (plugin: PluginRecord, recordOption: any) => this.saveRecord(plugin, recordOption),
+            clearCache: () => this.clearCache(),
         }
-        const existsP = await this.get(p.name)
-        if (existsP) {
-            throw `PluginAlreadyExists : ${p.name}`
-        }
-        const plugin = await this.initIfNeed(p, {
-            type,
-            root,
-            configJson: p,
-        })
-        if (!plugin.platform.includes(platformName())) {
-            throw `PluginNotSupportPlatform : ${plugin.name}`
-        }
-        if (!VersionUtil.match(AppConfig.version, plugin.versionRequire)) {
-            throw `PluginVersionNotMatch:-1:${plugin.name}`
-        }
-        if (!plugin.editionRequire.includes('pro')) {
-            throw `PluginEditionNotMatch:-2:${plugin.name}`
-        }
+    },
+    /** 写入插件登记记录（安装 / 升级 / 刷新共用），并触发 installed 钩子与事件 */
+    async saveRecord(
+        plugin: PluginRecord,
+        option: { type: PluginType; root: string; sourceFile?: string | null; installedAt?: number },
+    ) {
         const runtime = plugin.runtime
-        delete plugin.runtime
+        const config = { ...plugin }
+        delete config.runtime
         const info: PluginInfo = {
-            type,
+            type: option.type,
             version: plugin.version,
             name: plugin.name,
-            root,
-            config: plugin,
+            root: option.root,
+            config,
+            installedAt: option.installedAt || Date.now(),
+            sourceFile: option.sourceFile || null,
         }
         await KVDBMain.putForce(CommonConfig.dbSystem, {
             _id: `${CommonConfig.dbPluginIdPrefix}/${info.name}`,
@@ -488,6 +519,10 @@ export const ManagerPlugin = {
             name: info.name,
             version: info.version,
         })
+        return info
+    },
+    async install(root: string, type: PluginType) {
+        return await installFromDir(this.installHost(), root, type)
     },
     async refreshInstall(name: string) {
         const doc = await KVDBMain.get(CommonConfig.dbSystem, `${CommonConfig.dbPluginIdPrefix}/${name}`)
@@ -506,31 +541,30 @@ export const ManagerPlugin = {
             root,
             configJson: p,
         })
-        const runtime = plugin.runtime
-        delete plugin.runtime
-        const info: PluginInfo = {
+        await this.saveRecord(plugin, {
             type: pluginInfo.type,
-            version: plugin.version,
-            name: plugin.name,
             root,
-            config: plugin,
-        }
-        await KVDBMain.putForce(CommonConfig.dbSystem, {
-            _id: `${CommonConfig.dbPluginIdPrefix}/${info.name}`,
-            ...info,
-        })
-        await this.clearCache()
-        setTimeout(async () => {
-            plugin.runtime = runtime
-            await ManagerBackend.run(plugin, 'hook', 'installed', {})
-        }, 1000)
-        SystemEventBus.emit('plugin:installed', {
-            name: info.name,
-            version: info.version,
+            sourceFile: pluginInfo.sourceFile || null,
+            installedAt: pluginInfo.installedAt,
         })
     },
-    async uninstall(name: string) {
+    async uninstall(name: string, option?: { deleteData?: boolean }): Promise<PluginUninstallResult> {
+        option = Object.assign(
+            {
+                deleteData: false,
+            },
+            option,
+        )
         const plugin = await this.get(name)
+        if (plugin?.type === PluginType.SYSTEM) {
+            throw `PluginSystemProtected:${name}`
+        }
+        // 内置插件（system / store / workflow / app / file）不在插件登记表里，
+        // 直接从名字判定，保证后端也一律拒绝卸载
+        const { ManagerSystem } = await import('../system')
+        if (ManagerSystem.match(name)) {
+            throw `PluginSystemProtected:${name}`
+        }
         if (!plugin) {
             throw `PluginNotExists:-1:${name}`
         }
@@ -542,21 +576,123 @@ export const ManagerPlugin = {
         if (!info.name || !info.version || !info.type || !info.config) {
             throw `PluginNotExists:-3:${name}`
         }
+        if (info.type === PluginType.SYSTEM) {
+            throw `PluginSystemProtected:${name}`
+        }
+        const data = await ManagerPluginData.info(name)
         await ManagerBackend.run(plugin, 'hook', 'beforeUninstall', {})
+        const removed: string[] = []
+        const kept: string[] = []
         if (info.type === PluginType.STORE || info.type === PluginType.ZIP) {
             if (info.root) {
                 await Files.deletes(info.root, {
                     isDataPath: false,
                 })
+                removed.push(info.root)
             }
+        } else if (info.root) {
+            // 开发目录只解除登记，绝不删用户源码
+            kept.push(info.root)
         }
         await KVDBMain.remove(CommonConfig.dbSystem, pi)
         await ManagerConfig.clearCustomAction(name)
         await this.clearCache()
         await this.clearViewSession(plugin)
+        // 卸载后不能再留着它的窗口/视图：否则主窗口渲染层停在已卸载插件上，
+        // 主输入框会把输入都路由给已经不存在的插件（表现就是「所有插件都搜不到」）
+        const { ManagerWindow } = await import('../window')
+        try {
+            await ManagerWindow.closePluginWindows(name)
+        } catch (e) {
+            Log.error('ManagerPlugin.uninstall.closeWindows', e + '')
+        }
+        let docsRemoved = 0
+        if (option.deleteData) {
+            const res = await ManagerPluginData.remove(name)
+            removed.push(...res.removed)
+            docsRemoved = res.docsRemoved
+        } else if (data.dirExists) {
+            kept.push(data.dir)
+        }
         SystemEventBus.emit('plugin:uninstalled', {
             name: info.name,
         })
+        const dataAfter = option.deleteData ? await ManagerPluginData.info(name) : data
+        return {
+            name: info.name,
+            removed,
+            kept,
+            docsRemoved,
+            data: {
+                dir: dataAfter.dir,
+                dirExists: dataAfter.dirExists,
+                dirSize: dataAfter.dirSize,
+                storageKeys: dataAfter.storageKeys,
+                docCount: dataAfter.docCount,
+            },
+        }
+    },
+    /** 只清理插件数据（不动插件本身）：用于重复装卸后的残留 */
+    async cleanData(name: string) {
+        const info = await ManagerPluginData.info(name)
+        const res = await ManagerPluginData.remove(name)
+        return {
+            name,
+            ...res,
+            before: {
+                dirSize: info.dirSize,
+                storageKeys: info.storageKeys,
+                docCount: info.docCount,
+            },
+        }
+    },
+    async listData() {
+        const installedPlugins = await this.list()
+        const installed = new Set(installedPlugins.map((p) => p.name))
+        const map = new Map<string, any>()
+        for (const item of await ManagerPluginData.list()) {
+            map.set(item.name, item)
+        }
+        // 只有数据库键、没有数据目录的残留（例如插件用 $mapi.dbStorage 存过设置）也要能收拾
+        for (const plugin of installedPlugins) {
+            if (map.has(plugin.name)) continue
+            const info = await ManagerPluginData.info(plugin.name)
+            if (info.dirExists || info.docCount) {
+                map.set(plugin.name, info)
+            }
+        }
+        return [...map.values()]
+            .filter((item) => item.dirExists || item.docCount)
+            .map((item) => ({ ...item, installed: installed.has(item.name) }))
+            .sort((a, b) => b.dirSize - a.dirSize || a.name.localeCompare(b.name))
+    },
+    async dataInfo(name: string) {
+        return await ManagerPluginData.info(name)
+    },
+    async setEnabled(name: string, enabled: boolean) {
+        const plugin = await this.get(name)
+        if (!plugin) {
+            const { ManagerSystem } = await import('../system')
+            if (ManagerSystem.match(name)) {
+                throw `PluginSystemProtected:${name}`
+            }
+            throw `PluginNotExists:${name}`
+        }
+        const disabled = await ManagerPluginState.setEnabled(name, enabled, plugin.type)
+        await this.clearCache()
+        if (disabled) {
+            const { ManagerWindow } = await import('../window')
+            try {
+                await ManagerWindow.closePluginWindows(name)
+            } catch (e) {
+                Log.error('ManagerPlugin.setEnabled.closeWindows', e + '')
+            }
+        }
+        SystemEventBus.emit('plugin:enabled', {
+            name,
+            enabled: !disabled,
+        })
+        return !disabled
     },
     async getPluginInstalledVersion(name: string) {
         const plugin = await this.get(name)
@@ -587,13 +723,14 @@ export const ManagerPlugin = {
                         continue
                     }
                 }
-                plugins.push(
-                    await this.initIfNeed(info.config, {
-                        type: info.type,
-                        root: info.root,
-                        configJson,
-                    }),
-                )
+                const record = await this.initIfNeed(info.config, {
+                    type: info.type,
+                    root: info.root,
+                    configJson,
+                })
+                record.installedAt = info.installedAt || (await this._installedAtFallback(info.root))
+                record.sourceFile = info.sourceFile || null
+                plugins.push(record)
             }
             // console.log('plugins', JSON.stringify(plugins))
             return plugins
@@ -610,7 +747,19 @@ export const ManagerPlugin = {
                 })
             }
         }
-        return plugins
+        // 停用状态是独立的系统配置，每次返回时叠加（缓存里存的是插件原始记录）
+        const disabled = new Set(await ManagerPluginState.list())
+        return plugins.map((p) => ({ ...p, enabled: !disabled.has(p.name) }))
+    },
+    /** 旧记录没有 installedAt 时，用 config.json 的修改时间近似安装时间 */
+    async _installedAtFallback(root: string | null | undefined): Promise<number> {
+        if (!root) return 0
+        try {
+            const file = join(root.replace(/[\\/]+$/, ''), 'config.json')
+            return Math.round(fs.statSync(file).mtimeMs)
+        } catch {
+            return 0
+        }
     },
     async get(name: string) {
         for (const p of await this.list()) {
@@ -643,6 +792,8 @@ export const ManagerPlugin = {
             let actions: ActionRecord[] = []
             const plugins = await this.list()
             for (const p of plugins) {
+                // 停用的插件不进入搜索 / 启动器
+                if (p.enabled === false) continue
                 actions = actions.concat(p.actions)
             }
             return actions

@@ -419,6 +419,51 @@
                 ]
             }
         },
+        "runtimes": {
+            "type": "array",
+            "description": "运行时依赖声明（ffmpeg / python 等由宿主安装、多插件共享的组件），首次安装时由宿主向用户确认",
+            "items": {
+                "type": "object",
+                "required": [
+                    "name"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "运行时名字，需在 FocusAny 内置清单里登记，如 ffmpeg / python",
+                        "pattern": "^[a-z0-9][a-z0-9._-]*$"
+                    },
+                    "version": {
+                        "type": "string",
+                        "description": "版本范围，如 >=6 <8、^3.12、3.11.18，默认 *"
+                    },
+                    "optional": {
+                        "type": "boolean",
+                        "description": "是否可选依赖（可选时插件需自行降级），默认 false"
+                    },
+                    "platform": {
+                        "type": "array",
+                        "description": "只在指定平台声明，默认全部平台",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "win",
+                                "osx",
+                                "linux"
+                            ]
+                        }
+                    },
+                    "title": {
+                        "type": "string",
+                        "description": "展示名（中文），默认取清单里的标题"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "description": "为什么需要它（中文），展示在安装确认框"
+                    }
+                }
+            }
+        },
         "setting": {
             "type": "object",
             "properties": {

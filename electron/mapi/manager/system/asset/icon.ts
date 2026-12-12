@@ -12,6 +12,7 @@ import database from './database.svg'
 import folder from './folder.svg'
 import model from './model.svg'
 import mcp from './mcp.svg'
+import runtime from './runtime.svg'
 import screenshot from './screenshot.svg'
 import colorPicker from './color-picker.svg'
 import screenRecord from './screen-record.svg'
@@ -41,6 +42,7 @@ export const SystemIcons = {
     folder,
     model,
     mcp,
+    runtime,
     screenshot,
     colorPicker,
     screenRecord,

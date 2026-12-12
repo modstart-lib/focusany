@@ -56,6 +56,10 @@ export const ManagerBackend = {
                 data,
                 option,
             })
+            // 需要真实结果时不能把异常吞成 undefined：调用方要能区分「失败」与「空结果」
+            if (option.rejectIfError) {
+                throw e
+            }
         }
     },
     async runAction(plugin: PluginRecord, action: ActionRecord, option?: {}) {

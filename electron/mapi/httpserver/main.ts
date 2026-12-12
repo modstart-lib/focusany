@@ -13,6 +13,7 @@ import { ManagerWindow } from '../manager/window'
 import { ManagerPluginStore } from '../manager/system/plugin/store/index'
 import { PluginType } from '../../../src/types/Manager'
 import { listModels } from '../manager/plugin/llm'
+import { infoRuntime, installRuntimeByCommand, listRuntimes, removeRuntime } from '../manager/runtime'
 import { ImportUtil } from '../../lib/util'
 import { PluginSdkCreate } from '../manager/plugin/sdk'
 import { ManagerDebug } from '../manager/debug'
@@ -103,6 +104,8 @@ const createApp = (port: number, token: string) => {
                 logo: p.logo,
                 type: p.type,
                 description: p.description || '',
+                enabled: p.enabled !== false,
+                installedAt: p.installedAt || 0,
             }))
             sendJson(res, 200, { code: 0, data: { list } })
         } catch (e) {
@@ -135,12 +138,24 @@ const createApp = (port: number, token: string) => {
                     main: plugin.main,
                     preload: plugin.preload || '',
                     developmentEnv: plugin.development?.env || 'prod',
+                    enabled: plugin.enabled !== false,
+                    installedAt: plugin.installedAt || 0,
+                    sourceFile: plugin.sourceFile || null,
                     actions: (plugin.actions || []).map((a: any) => ({
                         name: a.name,
                         title: a.title,
                         type: a.type,
                     })),
                     mcpTools: (plugin.mcp?.tools || []).map((t: any) => t.name),
+                    // 插件声明的运行时依赖（FFmpeg / Python 等），质检时用来核对
+                    runtimes: (plugin.runtimes || []).map((r: any) => ({
+                        name: r.name,
+                        version: r.version || '*',
+                        optional: !!r.optional,
+                        platform: r.platform || ['win', 'osx', 'linux'],
+                        title: r.title || '',
+                        reason: r.reason || '',
+                    })),
                     root: runtime?.root || null,
                 },
             })
@@ -216,6 +231,62 @@ const createApp = (port: number, token: string) => {
         try {
             const models = await listModels()
             sendJson(res, 200, { code: 0, data: { list: models } })
+        } catch (e) {
+            sendJson(res, 500, { code: -1, msg: String(e) })
+        }
+    })
+
+    // ── /api/runtime — 运行时依赖（CLI: focusany runtime …）────────────────
+    // 显式 CLI 命令即视为用户同意，不弹确认框
+    app.get('/api/runtime/list', async (_req: Request, res: Response) => {
+        try {
+            sendJson(res, 200, { code: 0, data: { list: listRuntimes() } })
+        } catch (e) {
+            sendJson(res, 500, { code: -1, msg: String(e) })
+        }
+    })
+
+    // body: { spec: "ffmpeg" | "python@3.11", force?: boolean }
+    app.post('/api/runtime/install', async (req: Request, res: Response) => {
+        try {
+            const spec =
+                String(req.body?.spec || '') ||
+                (req.body?.name ? `${req.body.name}${req.body.version ? `@${req.body.version}` : ''}` : '')
+            if (!spec) {
+                sendJson(res, 400, { code: -1, msg: 'missing spec' })
+                return
+            }
+            const info = await installRuntimeByCommand(spec, { force: !!req.body?.force })
+            sendJson(res, 200, { code: 0, data: info })
+        } catch (e) {
+            sendJson(res, 500, { code: -1, msg: String(e) })
+        }
+    })
+
+    // body: { spec: "python@3.11" } 或 { name, version? }
+    app.post('/api/runtime/remove', async (req: Request, res: Response) => {
+        try {
+            const spec =
+                String(req.body?.spec || '') ||
+                (req.body?.name ? `${req.body.name}${req.body.version ? `@${req.body.version}` : ''}` : '')
+            if (!spec) {
+                sendJson(res, 400, { code: -1, msg: 'missing spec' })
+                return
+            }
+            sendJson(res, 200, { code: 0, data: { spec, removed: removeRuntime(spec) } })
+        } catch (e) {
+            sendJson(res, 500, { code: -1, msg: String(e) })
+        }
+    })
+
+    app.get('/api/runtime/info', async (req: Request, res: Response) => {
+        try {
+            const name = String(req.query.name || '')
+            if (!name) {
+                sendJson(res, 400, { code: -1, msg: 'missing name' })
+                return
+            }
+            sendJson(res, 200, { code: 0, data: infoRuntime(name) })
         } catch (e) {
             sendJson(res, 500, { code: -1, msg: String(e) })
         }

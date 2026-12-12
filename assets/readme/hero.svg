@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="heroTitle heroDesc">
+  <title id="heroTitle">FocusAny — 一个快捷键呼出的 AI 工具条</title>
+  <desc id="heroDesc">左侧是项目名与一句话说明：按一下快捷键呼出工具条，搜索文件、启动小应用、向 AI 提问、编排工作流都在同一个输入框里。右侧是工具条界面示意：输入 markdown 后列出匹配的小应用。</desc>
+
+  <!-- surface: light rounded card, transparent outside -->
+  <rect width="1200" height="420" rx="28" fill="#EDF1F7"/>
+
+  <!-- left: identity -->
+  <g id="hero-identity">
+    <circle cx="61" cy="106" r="4" fill="#265BD7"/>
+    <text x="76" y="112" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" letter-spacing="1.4" fill="#5A6473">OPEN SOURCE · ELECTRON + VUE 3 · APACHE-2.0</text>
+
+    <text x="56" y="184" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="66" font-weight="700" fill="#111111">FocusAny</text>
+
+    <text x="56" y="236" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="33" font-weight="600" fill="#111111">按下快捷键，呼出你的全套工具</text>
+
+    <text x="56" y="278" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="21" fill="#5A6473">搜索文件、启动小应用、向 AI 提问、编排工作流，</text>
+    <text x="56" y="308" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="21" fill="#5A6473">都在同一个输入框里完成。</text>
+
+    <text x="56" y="366" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" fill="#7A8494">macOS · Windows · Linux     40+ LLM 提供商</text>
+  </g>
+
+  <!-- right: the launcher itself -->
+  <g id="hero-window">
+    <rect x="642" y="46" width="508" height="344" rx="18" fill="#111111" opacity="0.06"/>
+    <rect x="636" y="40" width="508" height="344" rx="18" fill="#FFFFFF" stroke="#D8DFEA"/>
+
+    <!-- title row -->
+    <rect x="660" y="62" width="22" height="22" rx="7" fill="#111111"/>
+    <circle cx="667" cy="69" r="2" fill="#FFFFFF"/>
+    <circle cx="675" cy="69" r="2" fill="#FFFFFF"/>
+    <text x="694" y="80" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="600" fill="#111111">FocusAny</text>
+    <rect x="1052" y="61" width="68" height="24" rx="12" fill="#F1F4F9"/>
+    <text x="1086" y="78" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" fill="#5A6473">⌥ Space</text>
+
+    <!-- search field -->
+    <rect x="660" y="100" width="460" height="52" rx="12" fill="#F3F6FB" stroke="#E3E8F0"/>
+    <circle cx="688" cy="122" r="6.5" fill="none" stroke="#9AA3B2" stroke-width="2"/>
+    <line x1="693" y1="127" x2="699" y2="133" stroke="#9AA3B2" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- feature rows -->
+    <g id="hero-row-1">
+      <text x="660" y="182" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="17" fill="#7A8494">匹配到 3 个小应用</text>
+      <rect x="660" y="192" width="460" height="48" rx="10" fill="#E9EFFB" stroke="#CFDCF7"/>
+      <rect x="672" y="200" width="32" height="32" rx="8" fill="#FFFFFF" stroke="#D9E4FA"/>
+      <text x="688" y="222" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="16" font-weight="700" fill="#265BD7">M</text>
+      <text x="716" y="222" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="600" fill="#111111">超级 Markdown</text>
+      <rect x="1078" y="205" width="28" height="22" rx="6" fill="#FFFFFF" stroke="#CFDCF7"/>
+      <text x="1092" y="221" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#265BD7">↵</text>
+    </g>
+
+    <g id="hero-row-2">
+      <rect x="660" y="250" width="460" height="48" rx="10" fill="#F7F9FC" stroke="#EFF3F8"/>
+      <rect x="672" y="258" width="32" height="32" rx="8" fill="#FFFFFF" stroke="#E6EBF3"/>
+      <text x="688" y="280" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="16" font-weight="700" fill="#265BD7">微</text>
+      <text x="716" y="280" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="600" fill="#111111">Markdown 微信排版</text>
+    </g>
+
+    <g id="hero-row-3">
+      <rect x="660" y="308" width="460" height="48" rx="10" fill="#F7F9FC" stroke="#EFF3F8"/>
+      <rect x="672" y="316" width="32" height="32" rx="8" fill="#FFFFFF" stroke="#E6EBF3"/>
+      <text x="688" y="338" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="16" font-weight="700" fill="#265BD7">脑</text>
+      <text x="716" y="338" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="600" fill="#111111">脑图编辑器</text>
+    </g>
+  </g>
+
+  <!-- typed query, revealed left to right -->
+  <g id="hero-query">
+    <text x="716" y="133" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="21" fill="#111111">markdown</text>
+    <rect x="836" y="112" width="2.5" height="24" fill="#265BD7"/>
+  </g>
+</svg>

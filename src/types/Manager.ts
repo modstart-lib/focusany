@@ -27,6 +27,22 @@ export enum PluginEnv {
 
 export type PluginPermissionType = 'ClipboardManage' | 'Api' | 'File' | never
 
+/** 插件声明的运行时依赖（config.json 的 runtimes 字段） */
+export type PluginRuntimeDeclare = {
+    /** registry 里的运行环境名字，如 ffmpeg / python */
+    name: string
+    /** 版本范围，如 >=6 <8、^3.12、3.11.18，默认 * */
+    version?: string
+    /** 不填为必需依赖 */
+    optional?: boolean
+    /** 只在指定平台声明 */
+    platform?: PlatformType[]
+    /** 展示名（中文） */
+    title?: string
+    /** 为什么需要它（中文，展示在确认框） */
+    reason?: string
+}
+
 export type PluginRecord = {
     // 以下配置信息和原始的 config.json 一致，未经过处理
     name: string
@@ -65,6 +81,8 @@ export type PluginRecord = {
         nodeIntegration?: boolean
     }
     permissions?: PluginPermissionType[]
+    /** 运行时依赖声明（可选） */
+    runtimes?: PluginRuntimeDeclare[]
     development?: {
         env?: 'dev' | 'prod'
         main?: string
@@ -77,6 +95,12 @@ export type PluginRecord = {
 
     type?: PluginType
     env?: PluginEnv
+    /** 来源说明：记录插件是怎么装进来的（zip 包路径等），仅用于展示 */
+    sourceFile?: string | null
+    /** 安装时间（毫秒时间戳），「最近安装」排序用 */
+    installedAt?: number
+    /** 是否启用：停用后不加载、不参与搜索/启动器、不暴露 MCP 工具 */
+    enabled?: boolean
     runtime?: {
         // 插件运行的根目录
         root?: string | null

@@ -110,9 +110,79 @@ declare type AssetProgressResult = {
 
 /** 插件文件资源下载选项 */
 declare type AssetDownloadOptions = {
-    /** 下载超时时间（秒），默认 3600 */
+    /** 连接/分段空闲超时时间（秒），默认 60 */
     timeout?: number;
+    /** 期望的 sha256，传入则必须校验通过 */
+    sha256?: string;
+    /** 期望的文件字节数 */
+    size?: number;
+    /** 并行分片数，默认 4，上限 8 */
+    concurrency?: number;
 };
+
+/** 运行时依赖的平台架构 */
+declare type RuntimeArch = "x64" | "arm64";
+
+/** 运行时依赖的安装状态 */
+declare type RuntimeState = "not-installed" | "installing" | "installed" | "failed";
+
+/** 已安装的运行时依赖 */
+declare type FocusAnyRuntimeInfo = {
+    /** 运行时名字，如 ffmpeg / python */
+    name: string;
+    /** 已安装版本，如 6.1.1 / 3.12.16 */
+    version: string;
+    /** 平台：windows 为 win32 */
+    platform: "linux" | "darwin" | "win32";
+    arch: RuntimeArch;
+    /** 安装目录绝对路径（跨重启稳定） */
+    root: string;
+    /** 可执行文件目录绝对路径 */
+    binDir: string;
+    /** 逻辑名 → 可执行文件绝对路径，如 { ffmpeg: "/…/bin/ffmpeg" } */
+    bins: Record<string, string>;
+    /** 需要追加的环境变量（已解析为绝对路径），如 PYTHONHOME / PYTHONPATH */
+    env: Record<string, string>;
+    /** 安装后执行 --version 得到的第一行 */
+    binsVersion?: Record<string, string>;
+    /** 下载体积（字节） */
+    size?: number;
+    /** 安装时间戳（毫秒） */
+    installedAt?: number;
+};
+
+/** 插件声明的一条运行时依赖及其当前状态 */
+declare type FocusAnyRuntimeDeclared = {
+    name: string;
+    /** 展示名（中文） */
+    title: string;
+    /** 是否必需依赖 */
+    required: boolean;
+    /** 插件声明的版本范围 */
+    versionRange: string;
+    state: RuntimeState;
+    /** 已安装信息，未安装为 null */
+    installed: FocusAnyRuntimeInfo | null;
+    /** 下载体积（字节），未知为 0 */
+    size: number;
+    /** 当前平台清单里可安装的版本 */
+    availableVersions: string[];
+};
+
+/** 运行时依赖安装进度 */
+declare type FocusAnyRuntimeProgress = {
+    name: string;
+    version: string;
+    status: "downloading" | "verifying" | "extracting" | "completed" | "failed" | "cancelled";
+    total: number;
+    completed: number;
+    percent: number;
+    speed: number;
+    error?: string;
+};
+
+/** 运行时依赖选项 */
+declare type RuntimeOption = { version?: string };
 
 declare type EditionType = "open" | "pro";
 
@@ -564,6 +634,9 @@ interface FocusAnyApi {
 
     /**
      * Request official API
+     *
+     * Requires the "Api" permission; without it the call rejects with
+     * `error.code === 'ApiPermissionDenied'`.
      */
     apiPost(url: string, body: any, option: {}): Promise<BaseResult>;
 
@@ -750,6 +823,9 @@ interface FocusAnyApi {
 
     /**
      * List clipboard history
+     *
+     * Requires the "ClipboardManage" permission; without it the clipboard
+     * methods below reject with `error.code === 'ClipboardPermissionDenied'`.
      */
     listClipboardItems(option?: { limit?: number }): Promise<{
         type: "file" | "image" | "text";
@@ -861,15 +937,21 @@ interface FocusAnyApi {
 
     /**
      * Send backend event
-     * @param event
-     * @param data
-     * @param option
+     *
+     * Resolves with the value the backend event returns, however long it takes
+     * (previously it silently resolved `null` after 1 second).
+     * Rejects with a TimeoutError-like error (`error.code === 'BackendTimeout'`)
+     * when the call exceeds `option.timeout`, and with the backend error
+     * (message starts with its code) when the backend throws.
+     * @param event backend event name (backend.cjs `event.<name>`)
+     * @param data payload passed to the backend event
+     * @param option timeout in milliseconds, default 30000
      */
     sendBackendEvent(
         event: string,
         data?: any,
         option?: {
-            timeout: number;
+            timeout?: number;
         }
     ): Promise<any>;
 
@@ -1003,6 +1085,11 @@ interface FocusAnyApi {
 
     /**
      * File operations
+     *
+     * Requires the "File" permission in config.json. When it is missing, every
+     * call below rejects instead of silently doing nothing, with a stable code
+     * in `error.code` / the message prefix: `FilePermissionDenied`.
+     * `file.ext` needs no permission (pure path operation).
      */
     file: {
         /**
@@ -1051,6 +1138,23 @@ interface FocusAnyApi {
                 isBase64?: boolean;
             }
         ): Promise<string>;
+        /**
+         * Get the real path of a File object (drag & drop input, file picker).
+         *
+         * Electron 45 removed `File.path`; use this instead:
+         * `const path = focusany.file.getPathForFile(file)`
+         * Returns an empty string when the path is not available
+         * (e.g. a File built in memory rather than picked by the user).
+         */
+        getPathForFile(file: File): string;
+        /**
+         * Get the real paths of all files dropped on the window.
+         * `input.addEventListener('drop', (e) => focusany.file.getDroppedPaths(e))`
+         * Returns an empty array when nothing usable was dropped.
+         */
+        getDroppedPaths(
+            dataTransfer: DataTransfer | { files?: FileList } | null
+        ): string[];
     };
 
     /**
@@ -1062,14 +1166,13 @@ interface FocusAnyApi {
     asset: {
         /**
          * Download a remote asset file to the plugin directory.
-         * Downloads to a temp directory first, then moves to the final location
-         * to avoid incomplete files on interruption.
-         * @param url Remote asset URL
+         * Supports multiple mirrors, parallel range segments, resume and sha256 check.
+         * @param url Remote asset URL, or an array of mirror URLs of the same file
          * @param pluginFilePath Relative path within the plugin directory
          * @param options Download options
          */
         download(
-            url: string,
+            url: string | string[],
             pluginFilePath: string,
             options?: AssetDownloadOptions
         ): Promise<void>;
@@ -1088,6 +1191,32 @@ interface FocusAnyApi {
          * @param pluginFilePath Relative path within the plugin directory
          */
         progress(pluginFilePath: string): Promise<AssetProgressResult | null>;
+    };
+
+    /**
+     * Runtime dependencies (ffmpeg / python ...).
+     * Declared in config.json `runtimes`; the host owns URLs, hashes and install.
+     * Errors carry stable codes in `message`: RuntimeNotDeclared / RuntimeNotInstalled /
+     * RuntimeDenied / RuntimeInstallFailed / RuntimeDiskFull / RuntimeVersionUnavailable /
+     * RuntimePlatformUnsupported / RuntimeUnknown.
+     */
+    runtime: {
+        /** Declared runtimes of this plugin with current state */
+        list(): Promise<FocusAnyRuntimeDeclared[]>;
+        /** State of one declared runtime */
+        status(name: string): Promise<FocusAnyRuntimeDeclared | null>;
+        /** Never installs; returns null when not installed */
+        get(name: string, option?: RuntimeOption): Promise<FocusAnyRuntimeInfo | null>;
+        /** Installs when missing (asks the user once), returns the installed runtime */
+        ensure(name: string, option?: RuntimeOption & { force?: boolean; silent?: boolean }): Promise<FocusAnyRuntimeInfo>;
+        /** Always (re)installs, used for repair */
+        install(name: string, option?: RuntimeOption): Promise<FocusAnyRuntimeInfo>;
+        /** Absolute path of one executable */
+        bin(name: string, binName: string, option?: RuntimeOption): Promise<string>;
+        /** Remove installed version(s) */
+        remove(name: string, version?: string): Promise<{ removed: string[] }>;
+        /** Poll install progress (backend has no progress broadcast) */
+        progress(name: string, version?: string): Promise<FocusAnyRuntimeProgress | null>;
     };
 
     /**

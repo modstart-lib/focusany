@@ -14,7 +14,7 @@ if (isMac) {
 export const Permissions = {
     async checkAccessibilityAccess(): Promise<boolean> {
         return new Promise((resolve, reject) => {
-            if (isMac) {
+            if (isMac && nodeMacPermissions) {
                 const status = nodeMacPermissions.getAuthStatus('accessibility')
                 resolve(status === 'authorized')
             } else {
@@ -23,11 +23,14 @@ export const Permissions = {
         })
     },
     async askAccessibilityAccess() {
+        if (!nodeMacPermissions) {
+            return
+        }
         nodeMacPermissions.askForAccessibilityAccess()
     },
     async checkScreenCaptureAccess(): Promise<boolean> {
         return new Promise((resolve, reject) => {
-            if (isMac) {
+            if (isMac && nodeMacPermissions) {
                 const status = nodeMacPermissions.getAuthStatus('screen')
                 resolve(status === 'authorized')
             } else {
@@ -36,6 +39,9 @@ export const Permissions = {
         })
     },
     async askScreenCaptureAccess() {
+        if (!nodeMacPermissions) {
+            return
+        }
         nodeMacPermissions.askForScreenCaptureAccess(true)
     },
 }

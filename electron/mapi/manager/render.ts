@@ -45,7 +45,7 @@ const listPlugin = async (option?: {}) => {
     return ipcRenderer.invoke('manager:listPlugin', option)
 }
 
-const installPlugin = async (fileOrPath: string, option?: {}) => {
+const installPlugin = async (fileOrPath: string, option?: DefsPluginInstallOption) => {
     return ipcRenderer.invoke('manager:installPlugin', fileOrPath, option)
 }
 
@@ -53,8 +53,28 @@ const refreshInstallPlugin = async (pluginName: string, option?: {}) => {
     return ipcRenderer.invoke('manager:refreshInstallPlugin', pluginName, option)
 }
 
-const uninstallPlugin = async (pluginName: string, option?: {}) => {
+const uninstallPlugin = async (pluginName: string, option?: DefsPluginUninstallOption) => {
     return ipcRenderer.invoke('manager:uninstallPlugin', pluginName, option)
+}
+
+const setPluginEnabled = async (pluginName: string, enabled: boolean) => {
+    return ipcRenderer.invoke('manager:setPluginEnabled', pluginName, enabled)
+}
+
+const cleanPluginData = async (pluginName: string) => {
+    return ipcRenderer.invoke('manager:cleanPluginData', pluginName)
+}
+
+const listPluginData = async () => {
+    return ipcRenderer.invoke('manager:listPluginData')
+}
+
+const pluginDataInfo = async (pluginName: string) => {
+    return ipcRenderer.invoke('manager:pluginDataInfo', pluginName)
+}
+
+const inspectPluginPackage = async (file: string) => {
+    return ipcRenderer.invoke('manager:inspectPluginPackage', file)
 }
 
 const getPluginInstalledVersion = async (pluginName: string, option?: {}) => {
@@ -272,6 +292,11 @@ export default {
     installPlugin,
     refreshInstallPlugin,
     uninstallPlugin,
+    setPluginEnabled,
+    cleanPluginData,
+    listPluginData,
+    pluginDataInfo,
+    inspectPluginPackage,
     getPluginInstalledVersion,
     importPluginApp,
     pluginImportContext,

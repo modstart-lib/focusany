@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="500" viewBox="0 0 1200 500" role="img" aria-labelledby="flowTitle flowDesc">
+  <title id="flowTitle">FocusAny 如何把插件变成 AI 和工作流可用的工具</title>
+  <desc id="flowDesc">小应用在插件里声明动作与工具，FocusAny 通过内置 MCP 服务器 http://127.0.0.1:61000/mcp 把它们暴露给任意 MCP 客户端；工作流节点同样可以调用这些工具，串成 触发器 → 命令 → JavaScript → 条件分支 → LLM → MCP 工具 → 运行日志 的自动化链路。</desc>
+
+  <rect width="1200" height="500" rx="26" fill="#EDF1F7"/>
+
+  <g id="flow-head">
+    <circle cx="61" cy="62" r="4" fill="#265BD7"/>
+    <text x="76" y="68" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" letter-spacing="1.4" fill="#5A6473">MECHANISM · MCP</text>
+    <text x="56" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="40" font-weight="700" fill="#111111">插件写一次，AI 和工作流都能调用</text>
+    <text x="56" y="152" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="19" fill="#5A6473">小应用在 config.json 里声明动作和工具，FocusAny 把它们统一暴露成 MCP 工具。</text>
+  </g>
+
+  <!-- stage 1 -->
+  <g id="flow-stage-1">
+    <rect x="56" y="182" width="320" height="164" rx="14" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="84" y="216" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" fill="#7A8494">① 小应用 / 插件</text>
+    <text x="84" y="252" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="600" fill="#111111">超级 Markdown</text>
+    <text x="84" y="284" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="600" fill="#111111">剪切板</text>
+    <text x="84" y="316" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="600" fill="#111111">翻译</text>
+  </g>
+
+  <!-- arrow 1 -->
+  <g id="flow-arrow-1">
+    <line x1="392" y1="264" x2="416" y2="264" stroke="#265BD7" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M416 258 L427 264 L416 270 Z" fill="#265BD7"/>
+    <text x="410" y="248" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="17" fill="#7A8494">注册</text>
+  </g>
+
+  <!-- stage 2 -->
+  <g id="flow-stage-2">
+    <rect x="440" y="182" width="320" height="164" rx="14" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="468" y="216" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" fill="#7A8494">② 内置 MCP 服务器</text>
+    <rect x="468" y="234" width="264" height="40" rx="8" fill="#F3F6FB" stroke="#E3E8F0"/>
+    <text x="484" y="260" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" fill="#111111">127.0.0.1:61000/mcp</text>
+    <text x="468" y="304" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" fill="#5A6473">HTTP + SSE 双协议</text>
+    <text x="468" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" fill="#5A6473">本机运行，不经过云端</text>
+  </g>
+
+  <!-- arrow 2 -->
+  <g id="flow-arrow-2">
+    <line x1="776" y1="264" x2="800" y2="264" stroke="#265BD7" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M800 258 L811 264 L800 270 Z" fill="#265BD7"/>
+    <text x="794" y="248" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="17" fill="#7A8494">调用</text>
+  </g>
+
+  <!-- stage 3 -->
+  <g id="flow-stage-3">
+    <rect x="824" y="182" width="320" height="164" rx="14" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="852" y="216" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" fill="#7A8494">③ 任意 MCP 客户端</text>
+    <text x="852" y="252" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="600" fill="#111111">Claude Desktop</text>
+    <text x="852" y="284" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="600" fill="#111111">Cursor / 自研 Agent</text>
+    <text x="852" y="316" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" fill="#5A6473">FocusAny 自带的 AI 对话</text>
+  </g>
+
+  <line x1="56" y1="384" x2="1144" y2="384" stroke="#D5DDEA"/>
+
+  <!-- workflow lane -->
+  <g id="flow-lane">
+    <text x="56" y="422" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" fill="#7A8494">工作流</text>
+
+    <rect x="140" y="402" width="86" height="36" rx="18" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="183" y="426" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="17" fill="#111111">触发器</text>
+
+    <line x1="234" y1="420" x2="256" y2="420" stroke="#A9B4C6" stroke-width="2"/>
+    <path d="M256 415 L265 420 L256 425 Z" fill="#A9B4C6"/>
+
+    <rect x="274" y="402" width="74" height="36" rx="18" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="311" y="426" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="17" fill="#111111">命令</text>
+
+    <line x1="356" y1="420" x2="378" y2="420" stroke="#A9B4C6" stroke-width="2"/>
+    <path d="M378 415 L387 420 L378 425 Z" fill="#A9B4C6"/>
+
+    <rect x="396" y="402" width="128" height="36" rx="18" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="460" y="426" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="17" fill="#111111">JavaScript</text>
+
+    <line x1="532" y1="420" x2="554" y2="420" stroke="#A9B4C6" stroke-width="2"/>
+    <path d="M554 415 L563 420 L554 425 Z" fill="#A9B4C6"/>
+
+    <rect x="572" y="402" width="108" height="36" rx="18" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="626" y="426" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="17" fill="#111111">条件分支</text>
+
+    <line x1="688" y1="420" x2="710" y2="420" stroke="#A9B4C6" stroke-width="2"/>
+    <path d="M710 415 L719 420 L710 425 Z" fill="#A9B4C6"/>
+
+    <rect x="728" y="402" width="74" height="36" rx="18" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="765" y="426" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="17" fill="#111111">LLM</text>
+
+    <line x1="810" y1="420" x2="832" y2="420" stroke="#A9B4C6" stroke-width="2"/>
+    <path d="M832 415 L841 420 L832 425 Z" fill="#A9B4C6"/>
+
+    <rect x="850" y="402" width="112" height="36" rx="18" fill="#E9EFFB" stroke="#CFDCF7"/>
+    <text x="906" y="426" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="17" fill="#1D46A8">MCP 工具</text>
+
+    <line x1="970" y1="420" x2="992" y2="420" stroke="#A9B4C6" stroke-width="2"/>
+    <path d="M992 415 L1001 420 L992 425 Z" fill="#A9B4C6"/>
+
+    <rect x="1010" y="402" width="108" height="36" rx="18" fill="#FFFFFF" stroke="#DCE3EE"/>
+    <text x="1064" y="426" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="17" fill="#111111">运行日志</text>
+  </g>
+</svg>

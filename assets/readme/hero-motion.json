@@ -1,0 +1,36 @@
+{
+  "width": 1200,
+  "fps": 30,
+  "duration": 5.0,
+  "colors": 256,
+  "dither": "none",
+  "transparent_color": "#ff00ff",
+  "clip_to_base_alpha": true,
+  "max_size_mb": 2.0,
+  "reveals": [
+    {
+      "id": "hero-query",
+      "axis": "x",
+      "start": 0.35,
+      "end": 1.55,
+      "exit": {"start": 3.95, "end": 4.77}
+    }
+  ],
+  "layers": [
+    {
+      "id": "hero-row-1",
+      "enter": {"start": 1.55, "end": 2.20, "from": [0, 10]},
+      "exit": {"start": 4.00, "end": 4.82, "to": [0, -6]}
+    },
+    {
+      "id": "hero-row-2",
+      "enter": {"start": 1.68, "end": 2.33, "from": [0, 12]},
+      "exit": {"start": 4.05, "end": 4.87, "to": [0, -6]}
+    },
+    {
+      "id": "hero-row-3",
+      "enter": {"start": 1.81, "end": 2.46, "from": [0, 14]},
+      "exit": {"start": 4.10, "end": 4.92, "to": [0, -6]}
+    }
+  ]
+}

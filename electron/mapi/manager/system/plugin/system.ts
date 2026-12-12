@@ -1,4 +1,4 @@
-import { ActionTypeEnum, PluginRecord } from '../../../../../src/types/Manager'
+import { ActionMatchTypeEnum, ActionTypeEnum, PluginRecord } from '../../../../../src/types/Manager'
 import { t } from '../../../../config/lang'
 import { SystemIcons } from '../asset/icon'
 
@@ -31,6 +31,20 @@ export const SystemPlugin: PluginRecord = {
             type: ActionTypeEnum.WEB,
             icon: SystemIcons.plugin,
             matches: [t('system.pluginManagement'), 'plugin'] as any,
+        },
+        {
+            name: 'page-runtime',
+            title: t('system.runtime'),
+            type: ActionTypeEnum.WEB,
+            icon: SystemIcons.runtime,
+            // 对象写法（{type:'text', text}）：字符串匹配在启动器侧历史上被当成纯文本处理，
+            // 这里显式登记中文名 / 英文关键词 / 旧叫法（「运行时」）三个别名，
+            // 两边（主进程 normalAction / 渲染层展示）都按对象解析
+            matches: [
+                {type: ActionMatchTypeEnum.TEXT, text: t('system.runtime')},
+                {type: ActionMatchTypeEnum.TEXT, text: 'runtime'},
+                {type: ActionMatchTypeEnum.TEXT, text: '运行时'},
+            ] as any,
         },
         {
             name: 'page-action',

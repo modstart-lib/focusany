@@ -11,4 +11,5 @@ export const CommonConfig = {
     dbPluginConfigId: 'pluginConfig',
     dbPluginIdPrefix: 'plugin',
     dbPluginStorageIdPrefix: 'storage',
+    dbDisabledPluginId: 'disabledPlugin',
 }

@@ -32,6 +32,37 @@ type DefsPage = {
     onDetachSet: (cb: Function) => void
     onDetachWindowClosed: (cb: Function) => void
 }
+type DefsPluginInstallOption = {
+    /** 允许同 id 覆盖升级 */
+    upgrade?: boolean
+    /** 来源展示（ZIP 包路径） */
+    sourceFile?: string
+}
+type DefsPluginInstallResult = {
+    name: string
+    version: string
+    previousVersion?: string | null
+    upgraded?: boolean
+    root?: string
+    type?: string
+}
+type DefsPluginUninstallOption = {
+    /** 一并删除插件数据（默认保留） */
+    deleteData?: boolean
+}
+type DefsPluginUninstallResult = {
+    name: string
+    removed: string[]
+    kept: string[]
+    docsRemoved: number
+    data: {
+        dir: string
+        dirExists: boolean
+        dirSize: number
+        storageKeys: number
+        docCount: number
+    }
+}
 type DefsMapi = {
     app: {
         getPreload: () => Promise<string>
@@ -552,9 +583,14 @@ type DefsMapi = {
 
         detachPlugin: (option?: {}) => Promise<void>
         listPlugin: (option?: {}) => Promise<PluginRecord[]>
-        installPlugin: (fileOrPath: string, option?: {}) => Promise<void>
+        installPlugin: (fileOrPath: string, option?: DefsPluginInstallOption) => Promise<DefsPluginInstallResult>
         refreshInstallPlugin: (pluginName: string, option?: {}) => Promise<void>
-        uninstallPlugin: (pluginName: string, option?: {}) => Promise<void>
+        uninstallPlugin: (pluginName: string, option?: DefsPluginUninstallOption) => Promise<DefsPluginUninstallResult>
+        setPluginEnabled: (pluginName: string, enabled: boolean) => Promise<boolean>
+        cleanPluginData: (pluginName: string) => Promise<any>
+        listPluginData: () => Promise<any[]>
+        pluginDataInfo: (pluginName: string) => Promise<any>
+        inspectPluginPackage: (file: string) => Promise<any>
         getPluginInstalledVersion: (pluginName: string, option?: {}) => Promise<boolean>
         importPluginApp: (input: string, option?: {}) => Promise<any>
         pluginImportContext: (input: string, option?: {}) => Promise<any>

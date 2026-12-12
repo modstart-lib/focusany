@@ -2,6 +2,7 @@ import { AppRuntime } from '../env'
 import { ipcMain, WebContents } from 'electron'
 import { StrUtil } from '../../lib/util'
 import { ManagerWindow } from '../manager/window'
+import { safeSend } from '../manager/lib/ipc'
 
 const init = async () => {}
 
@@ -54,7 +55,7 @@ const broadcast = (
     }
     if (!option.limit || option.scopes.includes('views')) {
         for (const view of ManagerWindow.listBrowserViews()) {
-            view.webContents.send('MAIN_PROCESS_MESSAGE', {
+            safeSend(view.webContents, 'MAIN_PROCESS_MESSAGE', {
                 id: StrUtil.randomString(32),
                 type: 'BROADCAST',
                 data: { type, data },
@@ -63,7 +64,7 @@ const broadcast = (
     }
     if (!option.limit || option.scopes.includes('detachWindows')) {
         for (const win of ManagerWindow.listDetachWindows()) {
-            win.webContents.send('MAIN_PROCESS_MESSAGE', {
+            safeSend(win.webContents, 'MAIN_PROCESS_MESSAGE', {
                 id: StrUtil.randomString(32),
                 type: 'BROADCAST',
                 data: { type, data },
@@ -75,35 +76,32 @@ const broadcast = (
 const sendRaw = (webContents: any, type: EventType, data: any = {}, id?: string): boolean => {
     id = id || StrUtil.randomString(32)
     const payload = { id, type, data }
-    webContents.send('MAIN_PROCESS_MESSAGE', payload)
-    return true
+    return safeSend(webContents, 'MAIN_PROCESS_MESSAGE', payload)
 }
 
 const send = (name: NameType, type: EventType, data: any = {}, id?: string): boolean => {
     id = id || StrUtil.randomString(32)
     const payload = { id, type, data }
     if (typeof name !== 'string') {
-        ;(name as WebContents).send('MAIN_PROCESS_MESSAGE', payload)
-        return true
+        return safeSend(name as WebContents, 'MAIN_PROCESS_MESSAGE', payload)
     }
     if (name === 'main') {
         if (!AppRuntime.mainWindow) {
             return false
         }
         // console.log('send', payload)
-        AppRuntime.mainWindow?.webContents.send('MAIN_PROCESS_MESSAGE', payload)
+        return safeSend(AppRuntime.mainWindow.webContents, 'MAIN_PROCESS_MESSAGE', payload)
     } else if (name === 'fastPanel') {
         if (!AppRuntime.fastPanelWindow) {
             return false
         }
-        AppRuntime.fastPanelWindow?.webContents.send('MAIN_PROCESS_MESSAGE', payload)
+        return safeSend(AppRuntime.fastPanelWindow.webContents, 'MAIN_PROCESS_MESSAGE', payload)
     } else {
         if (!AppRuntime.windows[name]) {
             return false
         }
-        AppRuntime.windows[name]?.webContents.send('MAIN_PROCESS_MESSAGE', payload)
+        return safeSend(AppRuntime.windows[name]?.webContents, 'MAIN_PROCESS_MESSAGE', payload)
     }
-    return true
 }
 
 ipcMain.handle('event:send', async (_, name: NameType, type: EventType, data: any) => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted } from 'vue'
 import { SystemIcons } from '../../electron/mapi/manager/system/asset/icon'
 import { testActionSet, testActionUnset } from '../utils/test'
 import SystemAction from './System/SystemAction.vue'
@@ -9,9 +9,10 @@ import SystemLaunch from './System/SystemLaunch.vue'
 import SystemMCP from './System/SystemMCP.vue'
 import SystemModel from './System/SystemModel.vue'
 import SystemPlugin from './System/SystemPlugin.vue'
+import SystemRuntime from './System/SystemRuntime.vue'
 import SystemSetting from './System/SystemSetting.vue'
 import SystemUser from './System/SystemUser.vue'
-const tab = ref('setting')
+import { systemTab as tab } from './System/state'
 const doOpenWorkflow = async () => {
     await window.$mapi.manager.openPlugin('workflow')
 }
@@ -24,6 +25,7 @@ const SYSTEM_SCREENSHOT_TABS: Record<string, { tab: string; readyText?: string[]
     system_action: { tab: 'action' },
     system_file: { tab: 'file' },
     system_launch: { tab: 'launch' },
+    system_runtime: { tab: 'runtime', settleMs: 2000 },
     system_model: { tab: 'model', readyText: ['模型'], settleMs: 3000 },
     system_mcp: { tab: 'mcp', readyText: ['MCP Server', 'MCP Tools'], settleMs: 4000 },
     system_user: { tab: 'user', settleMs: 7000 },
@@ -54,6 +56,7 @@ window.focusany.onPluginReady((data) => {
         'page-action': 'action',
         'page-file': 'file',
         'page-launch': 'launch',
+        'page-runtime': 'runtime',
         'page-model': 'model',
         'page-mcp': 'mcp',
         'page-user': 'user',
@@ -110,6 +113,18 @@ onUnmounted(() => {
                 >
                     <img class="w-6 h-6 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.plugin" />
                     已安装插件
+                </div>
+                <div
+                    class="flex items-center leading-10 py-1 px-1 rounded-lg cursor-pointer"
+                    @click="tab = 'runtime'"
+                    :class="
+                        tab === 'runtime'
+                            ? 'bg-gray-200 dark:bg-gray-700 text-primary'
+                            : 'hover:bg-gray-100 dark:hover:bg-gray-600'
+                    "
+                >
+                    <img class="w-6 h-6 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.runtime" />
+                    {{ $t('system.runtime') }}
                 </div>
                 <div
                     class="flex items-center leading-10 py-1 px-1 rounded-lg cursor-pointer"
@@ -215,6 +230,7 @@ onUnmounted(() => {
             <SystemAction v-else-if="tab === 'action'" />
             <SystemFile v-else-if="tab === 'file'" />
             <SystemLaunch v-else-if="tab === 'launch'" />
+            <SystemRuntime v-else-if="tab === 'runtime'" />
             <SystemModel v-else-if="tab === 'model'" />
             <SystemMCP v-else-if="tab === 'mcp'" />
         </div>
