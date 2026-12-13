@@ -18,7 +18,9 @@ import { RuntimeArchive, RuntimeDefinition, RuntimePlatformArtifact } from './ty
  *   - linux-x64   ：7.0.2-static（johnvansickle 静态构建，实际运行 -version 输出 7.0.2）
  *   - win32-x64   ：6.1.1-essentials_build（gyan.dev 构建）
  *   - darwin-x64  ：6.1.1-tessus（evermeet.cx 构建）
- *   - darwin-arm64：6.1.x（libavformat 60.3.100，与发布包 6.1.1 一致；本机无 macOS 设备，未运行验证）
+ *   - darwin-arm64：6.0（上游发布包 b6.1.1 里的这个文件实际是 6.0 构建，ffmpeg 与 ffprobe 的
+ *                   -version 都自报 6.0；2026-12-13 下载原始产物解压核对后按 6.0 单独登记，
+ *                   不能挂在 6.1.1 下，否则安装后校验必然以 version-mismatch 失败）
  */
 const RELEASE = 'b6.1.1'
 const RELEASE_URL = `https://github.com/eugeneware/ffmpeg-static/releases/download/${RELEASE}`
@@ -113,6 +115,11 @@ export const FFMPEG_RUNTIME: RuntimeDefinition = {
             platforms: {
                 'win32-x64': build(FFMPEG_WIN32_X64, FFPROBE_WIN32_X64, '.exe'),
                 'darwin-x64': build(FFMPEG_DARWIN_X64, FFPROBE_DARWIN_X64),
+            },
+        },
+        // 上游 b6.1.1 的 darwin-arm64 产物实际自报 6.0（见文件头说明），按实际版本登记
+        '6.0': {
+            platforms: {
                 'darwin-arm64': build(FFMPEG_DARWIN_ARM64, FFPROBE_DARWIN_ARM64),
             },
         },
