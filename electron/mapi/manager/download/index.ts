@@ -1,4 +1,5 @@
 import fs from 'fs'
+import { t } from '../../../config/lang'
 import path from 'path'
 import {
     DownloadError,
@@ -46,7 +47,7 @@ const describeFailures = (failures: { label: string; message: string }[]): strin
     failures.map((item) => `${item.label}：${item.message}`).join('；')
 
 const probeFailures = (probes: SourceProbeStat[]): { label: string; message: string }[] =>
-    probes.map((probe) => ({ label: probe.label, message: probe.error || '不可用' }))
+    probes.map((probe) => ({ label: probe.label, message: probe.error || t('downloadError.unavailable') }))
 
 /** 从统计里取实际成功供数据的通道与地址（去重保序） */
 const deliveredChannels = (stats: DownloadStats): { channels: string[]; urls: string[] } => {
@@ -248,7 +249,7 @@ export const clearBadSources = (): void => {
 const markBadSource = (source: DownloadSource, reason: string, onLog?: (message: string) => void): void => {
     const label = sourceLabel(source)
     badSources.set(source.url, { label, url: source.url, reason, at: Date.now() })
-    onLog?.(`通道 ${label} 返回了与 pin 不符的内容，已拉黑（${reason}）`)
+    onLog?.(t('downloadError.blockedByPin', { label, reason }))
 }
 
 /** 干净源优先、被拉黑的源排到最后（同组内保持原顺序） */
@@ -290,21 +291,24 @@ const assertResult = async (
     option: AssertOption = {},
 ): Promise<{ bytes: number; sha256: string }> => {
     const bytes = await fileSize(filePath)
-    const who = option.sourceLabelText ? `通道 ${option.sourceLabelText} ` : ''
+    const who = option.sourceLabelText ? t('downloadError.channelPrefix', { label: option.sourceLabelText }) : ''
     const head = await readHeadBytes(filePath)
     const problem = sniffContent(head, option.kind)
     if (problem) {
         throw new DownloadError('BadContent', `${who}${problem}`)
     }
     if (total > 0 && bytes !== total) {
-        const what = bytes < total ? '文件被截断' : '文件比期望更大'
-        throw new DownloadError('BadContent', `${who}${what}（期望 ${total} 字节，实得 ${bytes} 字节）`)
+        const what =
+            bytes < total
+                ? t('downloadError.truncatedSize', { expected: total, actual: bytes })
+                : t('downloadError.largerSize', { expected: total, actual: bytes })
+        throw new DownloadError('BadContent', `${who}${what}`)
     }
     const sha256 = await sha256File(filePath)
     if (option.sha256 && sha256 !== option.sha256) {
         throw new DownloadError(
             'HashMismatch',
-            `${who}内容与 pin 的 sha256 不符（期望 ${option.sha256}，实得 ${sha256}）`,
+            `${who}${t('downloadError.shaMismatchCore', { expected: option.sha256, actual: sha256 })}`,
         )
     }
     return { bytes, sha256 }
@@ -337,8 +341,8 @@ const isolateBySource = async (
     const startedAt = Date.now()
     const { partPath, statePath } = partPaths(opts.dest)
     const failures: { label: string; message: string }[] = []
-    let lastError: DownloadError = new DownloadError('NoSource', '没有可用的下载源')
-    opts.onLog?.(`内容校验不通过，改为逐源整文件校验（${opts.candidates.length} 个源）`)
+    let lastError: DownloadError = new DownloadError('NoSource', t('downloadError.noSource'))
+    opts.onLog?.(t('downloadError.verifyFallback', { count: opts.candidates.length }))
     for (const source of opts.candidates) {
         await clearPartFiles(opts.dest)
         opts.tracker.reset(0)
@@ -363,7 +367,7 @@ const isolateBySource = async (
             await removeFileQuiet(`${statePath}.tmp`)
             opts.tracker.completed = result.bytes
             opts.tracker.flush()
-            opts.onLog?.(`通道 ${label} 单独下载通过校验，采用该通道`)
+            opts.onLog?.(t('downloadError.channelAccepted', { label }))
             return {
                 path: opts.dest,
                 bytes: result.bytes,
@@ -386,7 +390,7 @@ const isolateBySource = async (
     }
     await clearPartFiles(opts.dest)
     const code = lastError.code === 'HashMismatch' || lastError.code === 'BadContent' ? lastError.code : 'NoSource'
-    throw new DownloadError(code, `所有源都无法通过校验（${describeFailures(failures)}）`)
+    throw new DownloadError(code, t('downloadError.allSourcesVerifyFailed', { detail: describeFailures(failures) }))
 }
 
 /** 单流兜底：整文件顺序下载，优先最快的源 */
@@ -408,7 +412,7 @@ const runSingleStream = async (
     const startedAt = Date.now()
     const { partPath, statePath } = partPaths(opts.dest)
     const failures: { label: string; message: string }[] = []
-    let lastError: DownloadError = new DownloadError('NoSource', '没有可用的下载源')
+    let lastError: DownloadError = new DownloadError('NoSource', t('downloadError.noSource'))
     for (const source of opts.candidates) {
         await clearPartFiles(opts.dest)
         opts.tracker.reset(0)
@@ -454,7 +458,7 @@ const runSingleStream = async (
     }
     await clearPartFiles(opts.dest)
     const code = lastError.code === 'HashMismatch' || lastError.code === 'BadContent' ? lastError.code : 'NoSource'
-    throw new DownloadError(code, `所有源都失败（${describeFailures(failures)}）`)
+    throw new DownloadError(code, t('downloadError.allSourcesFailed', { detail: describeFailures(failures) }))
 }
 
 export const downloadFile = async (opts: DownloadOptions, signalArg?: AbortSignal): Promise<DownloadResult> => {
@@ -497,12 +501,12 @@ export const downloadFile = async (opts: DownloadOptions, signalArg?: AbortSigna
         }
     }
 
-    if (signal?.aborted) throw new DownloadError('Aborted', '下载已取消')
+    if (signal?.aborted) throw new DownloadError('Aborted', t('downloadError.cancelled'))
 
     // 1. 多源探测
     const probes = await Promise.all(sources.map((source) => probeSource(source, { timeoutMs, signal, expectedSize })))
     stats.probe = probes
-    if (signal?.aborted) throw new DownloadError('Aborted', '下载已取消')
+    if (signal?.aborted) throw new DownloadError('Aborted', t('downloadError.cancelled'))
     // 本会话拉黑过的通道排到最后（仍然可用，但不优先），其余按探测吞吐排序
     const reputation = (url: string) => (badSources.has(url) ? 1 : 0)
     const healthy = probes
@@ -510,7 +514,7 @@ export const downloadFile = async (opts: DownloadOptions, signalArg?: AbortSigna
         .sort((a, b) => reputation(a.url) - reputation(b.url) || b.bps - a.bps)
     if (!healthy.length) {
         const detail = describeFailures(probeFailures(probes))
-        throw new DownloadError('NoSource', `没有可用的下载源（${detail}）`)
+        throw new DownloadError('NoSource', t('downloadError.noSourceDetail', { detail }))
     }
     if (healthy[0]) opts.onChannel?.(healthy[0].label)
     const sourceByUrl = new Map(sources.map((source) => [source.url, source]))
@@ -545,10 +549,10 @@ export const downloadFile = async (opts: DownloadOptions, signalArg?: AbortSigna
         const detail = describeFailures(
             healthy.map((probe) => ({
                 label: probe.label,
-                message: `返回大小 ${probe.total}，与期望 ${total} 不一致`,
+                message: t('downloadError.probeTotalMismatch', { actual: probe.total, expected: total }),
             })),
         )
-        throw new DownloadError('NoSource', `所有源的返回大小与期望不一致（${detail}）`)
+        throw new DownloadError('NoSource', t('downloadError.allSizesMismatch', { detail }))
     }
 
     if (total > 0) await assertDiskSpace(path.dirname(dest), total, opts.__statfs)
@@ -621,7 +625,7 @@ export const downloadFile = async (opts: DownloadOptions, signalArg?: AbortSigna
             got.clear()
             tracker.reset(0)
             run.sources = rotate(run.sources, attempt)
-            onLog?.(`分片下载失败，换源整包重下（第 ${attempt + 1} 轮）`)
+            onLog?.(t('downloadError.partRetry', { attempt: attempt + 1 }))
         }
         try {
             await runParallelParts(run, done, got)
@@ -699,7 +703,7 @@ export const downloadFile = async (opts: DownloadOptions, signalArg?: AbortSigna
             throw fallbackError
         }
     }
-    throw new DownloadError('HttpError', `下载失败：${formatBytes(total)} 未能完成`)
+    throw new DownloadError('HttpError', t('downloadError.incomplete', { size: formatBytes(total) }))
 }
 
 export * from './types'

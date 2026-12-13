@@ -10,6 +10,7 @@
  * 内置「系统设置」插件以 nodeIntegration 运行（见 ManagerPlugin.getInfo），
  * 所以页面里可以直接用 require 访问文件系统；普通插件拿不到这里的东西。
  */
+import { t } from '../lang'
 export type RuntimeInstalled = {
     name: string
     version: string
@@ -78,7 +79,7 @@ const nodeRequire = (): ((id: string) => any) | null => {
 const fsModule = (): NodeModule => {
     const req = nodeRequire()
     if (!req) {
-        throw new Error('当前窗口没有文件系统权限')
+        throw new Error(t('runtimeError.noFsPermission'))
     }
     return req('fs')
 }
@@ -86,7 +87,7 @@ const fsModule = (): NodeModule => {
 const pathModule = (): any => {
     const req = nodeRequire()
     if (!req) {
-        throw new Error('当前窗口没有文件系统权限')
+        throw new Error(t('runtimeError.noFsPermission'))
     }
     return req('path')
 }
@@ -102,7 +103,7 @@ const platformKeyOf = async (): Promise<string> => {
 const appEnv = async (): Promise<any> => {
     return await Promise.race([
         window.$mapi.app.appEnv(),
-        new Promise((_resolve, reject) => setTimeout(() => reject(new Error('应用环境未就绪，请重新打开设置页')), 5000)),
+        new Promise((_resolve, reject) => setTimeout(() => reject(new Error(t('runtimeError.envNotReady'))), 5000)),
     ])
 }
 
@@ -164,7 +165,7 @@ const localAuth = async (): Promise<LocalAuth> => {
     const text = fsModule().readFileSync(file, 'utf-8')
     const auth = JSON.parse(text)
     if (!auth?.port || !auth?.token) {
-        throw new Error('本地接口未就绪')
+        throw new Error(t('runtimeError.localApiNotReady'))
     }
     authCache = { port: auth.port, token: auth.token }
     return authCache
@@ -184,10 +185,10 @@ const request = async (method: 'GET' | 'POST', pathname: string, body?: any): Pr
     try {
         payload = await res.json()
     } catch {
-        throw new Error(`本地接口无响应（HTTP ${res.status}）`)
+        throw new Error(t('runtimeError.localApiNoResponse', { status: res.status }))
     }
     if (!payload || payload.code !== 0) {
-        throw new Error(payload?.msg || `本地接口返回异常（HTTP ${res.status}）`)
+        throw new Error(payload?.msg || t('runtimeError.localApiFailed', { status: res.status }))
     }
     return payload.data
 }
@@ -201,6 +202,12 @@ export const listInstalled = async (): Promise<RuntimeInstalled[]> => {
 /** 单个运行环境的清单信息（可用版本 / 下载通道 / 已装版本） */
 export const getRuntimeInfo = async (name: string): Promise<RuntimeRegistryInfo> => {
     return await request('GET', `/api/runtime/info?name=${encodeURIComponent(name)}`)
+}
+
+/** 清单里登记的全部运行环境（本机没装过的也会返回，供管理页枚举） */
+export const listRegistryRuntimes = async (): Promise<RuntimeRegistryInfo[]> => {
+    const data = await request('GET', '/api/runtime/registry')
+    return data?.list || []
 }
 
 export const installRuntime = async (name: string, version: string): Promise<RuntimeInstalled> => {
@@ -268,7 +275,8 @@ export const checkRemoved = async (dirs: string[]): Promise<string[]> => {
     const leftovers: string[] = []
     for (const dir of dirs) {
         if (await pathExists(dir)) leftovers.push(dir)
-        if (await pathExists(pathModule().join(dir, 'runtime.json'))) leftovers.push(pathModule().join(dir, 'runtime.json'))
+        if (await pathExists(pathModule().join(dir, 'runtime.json')))
+            leftovers.push(pathModule().join(dir, 'runtime.json'))
     }
     return leftovers
 }
@@ -299,7 +307,7 @@ export const checkBinVersions = async (
             }
         }
         if (!done) {
-            errors[binName] = errors[binName] || '没有输出'
+            errors[binName] = errors[binName] || t('runtimeError.noOutput')
         }
     }
     return { versions, errors }

@@ -1,4 +1,5 @@
 import { DownloadError, DownloadSource, SourceProbeStat } from './types'
+import { t } from '../../../config/lang'
 import { looksLikeHtmlPage, parseContentRange, RequestGuard, requestHeaders, sourceLabel } from './utils'
 
 /** 探测时只取前 64KB */
@@ -74,7 +75,7 @@ export const probeSource = async (source: DownloadSource, ctx: ProbeContext): Pr
             } catch (_) {
                 // ignore
             }
-            return fail(`源返回 HTTP ${res.status}`)
+            return fail(t('downloadError.sourceHttp', { status: res.status }))
         }
         const supportsRange = res.status === 206
         let total = -1
@@ -85,13 +86,13 @@ export const probeSource = async (source: DownloadSource, ctx: ProbeContext): Pr
             const length = res.headers.get('content-length')
             total = length ? parseInt(length, 10) : -1
         }
-        if (!res.body) return fail('源没有返回内容')
+        if (!res.body) return fail(t('downloadError.emptyBody'))
         const contentType = (res.headers.get('content-type') || '').toLowerCase()
         const { received, firstByteMs, head } = await readHead(res.body, guard, supportsRange)
-        if (looksLikeHtmlPage(contentType, head)) return fail('源返回的是网页而不是文件')
-        if (received <= 0 && total !== 0) return fail('源没有返回文件内容')
+        if (looksLikeHtmlPage(contentType, head)) return fail(t('downloadError.probeHtml'))
+        if (received <= 0 && total !== 0) return fail(t('downloadError.probeNoContent'))
         if (ctx.expectedSize && total > 0 && total !== ctx.expectedSize) {
-            return fail(`文件大小不符（期望 ${ctx.expectedSize}，实际 ${total}）`)
+            return fail(t('downloadError.probeSizeMismatch', { expected: ctx.expectedSize, actual: total }))
         }
         const elapsed = Math.max(Date.now() - startedAt, 1)
         return {

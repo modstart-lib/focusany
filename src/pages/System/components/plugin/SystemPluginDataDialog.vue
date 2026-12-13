@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { Dialog } from '../../../../lib/dialog'
 import { formatSizeText } from '../../pluginMeta'
+import { listSeparator, t } from '../../../../lang'
 
 type DataRow = {
     name: string
@@ -24,7 +25,7 @@ const doLoad = async () => {
     try {
         rows.value = await window.$mapi.manager.listPluginData()
     } catch (e: any) {
-        Dialog.tipError(`读取插件数据失败：${e?.message || e}`)
+        Dialog.tipError(t('plugin.dataLoadFailed', { error: e?.message || e }))
     } finally {
         loading.value = false
     }
@@ -39,8 +40,8 @@ const show = async () => {
 const doClean = async (row: DataRow) => {
     try {
         await Dialog.confirm(
-            `将删除「${row.name}」的数据目录与存储键（${formatSizeText(row.dirSize)}），插件本身不受影响。删除后无法恢复，确定继续？`,
-            '清理插件数据',
+            t('plugin.cleanConfirm', { name: row.name, size: formatSizeText(row.dirSize) }),
+            t('plugin.cleanData'),
         )
     } catch {
         return
@@ -56,7 +57,7 @@ const doClean = async (row: DataRow) => {
         }
         await doLoad()
     } catch (e: any) {
-        Dialog.tipError(`清理失败：${e?.message || e}`)
+        Dialog.tipError(t('plugin.cleanFailed', { error: e?.message || e }))
     } finally {
         working.value = ''
     }
@@ -68,28 +69,28 @@ defineExpose({ show, visible })
 <template>
     <a-modal v-model:visible="visible" width="min(700px, 95vw)" :footer="false" title-align="start">
         <template #title>
-            <div class="font-bold">清理插件数据</div>
+            <div class="font-bold">{{ $t('plugin.cleanData') }}</div>
         </template>
         <div class="py-2">
             <div class="text-xs text-gray-500 dark:text-gray-400">
-                插件卸载时默认保留自己的数据（目录与存储键），这里可以统一收拾残留。只删数据，不动已安装的插件。
+                {{ $t('plugin.dataDialogDesc') }}
             </div>
             <a-alert v-if="lastResult" class="mt-3" type="success" :show-icon="true">
-                <div class="font-bold">已清理「{{ lastResult.name }}」</div>
+                <div class="font-bold">{{ $t('plugin.cleanedTitle', { name: lastResult.name }) }}</div>
                 <div v-for="path in lastResult.removed" :key="path" class="text-xs font-mono break-all">
                     {{ path }}
                 </div>
                 <div v-if="lastResult.docsRemoved" class="text-xs">
-                    删除了 {{ lastResult.docsRemoved }} 条数据库记录
+                    {{ $t('plugin.recordsRemoved', { count: lastResult.docsRemoved }) }}
                 </div>
                 <div v-if="lastResult.leftovers.length" class="text-xs text-red-500">
-                    仍有内容没删掉（可能正被占用）：{{ lastResult.leftovers.join('、') }}
+                    {{ $t('plugin.leftoversInUse', { items: lastResult.leftovers.join(listSeparator()) }) }}
                 </div>
             </a-alert>
             <div class="mt-3 max-h-96 overflow-y-auto">
                 <a-spin v-if="loading" />
                 <div v-else-if="!rows.length" class="text-sm text-gray-500 dark:text-gray-400 py-6 text-center">
-                    没有找到插件数据残留
+                    {{ $t('plugin.noDataLeftover') }}
                 </div>
                 <div
                     v-for="row in rows"
@@ -100,23 +101,27 @@ defineExpose({ show, visible })
                         <div class="flex items-center gap-2 flex-wrap">
                             <span>{{ row.name }}</span>
                             <a-tag :color="row.installed ? 'arcoblue' : 'gray'">
-                                {{ row.installed ? '已安装' : '插件已卸载' }}
+                                {{ row.installed ? $t('runtime.installedSection') : $t('plugin.pluginUninstalled') }}
                             </a-tag>
                             <span class="text-xs text-gray-500 dark:text-gray-400">
                                 {{ formatSizeText(row.dirSize) }}
-                                <span v-if="row.storageKeys"> · {{ row.storageKeys }} 个存储键</span>
+                                <span v-if="row.storageKeys">
+                                    · {{ $t('plugin.storageKeys', { count: row.storageKeys }) }}</span
+                                >
                             </span>
                         </div>
                         <div class="text-xs text-gray-500 dark:text-gray-400 font-mono break-all">
-                            {{ row.dirExists ? row.dir : '仅存储键' }}
+                            {{ row.dirExists ? row.dir : $t('plugin.storageKeysOnly') }}
                         </div>
                     </div>
-                    <a-button status="danger" :loading="working === row.name" @click="doClean(row)">清理</a-button>
+                    <a-button status="danger" :loading="working === row.name" @click="doClean(row)">{{
+                        $t('plugin.clean')
+                    }}</a-button>
                 </div>
             </div>
         </div>
         <div class="flex justify-end gap-2 mt-4">
-            <a-button @click="visible = false">关闭</a-button>
+            <a-button @click="visible = false">{{ $t('common.close') }}</a-button>
         </div>
     </a-modal>
 </template>

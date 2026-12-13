@@ -1,11 +1,12 @@
 import { dialog } from 'electron'
+import { t } from '../../../config/lang'
 import { Log } from '../../log/main'
 import { setConsentHandler } from './consent'
 import { setRuntimeLog } from './log'
 import { cleanupTemp } from './store'
 
 const formatSize = (bytes: number): string => {
-    if (!bytes) return '大小未知'
+    if (!bytes) return t('runtime.sizeUnknown')
     const mb = bytes / 1024 / 1024
     return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.max(1, Math.round(mb))} MB`
 }
@@ -14,22 +15,29 @@ const formatSize = (bytes: number): string => {
 export const RuntimeHost = {
     init() {
         setConsentHandler(async (request) => {
-            const owner = request.owner === 'focusany' ? '「FocusAny」' : `「${request.owner}」`
-            const lines = [`${owner}需要安装 ${request.title} ${request.version}（约 ${formatSize(request.size)}）`]
+            const owner = request.owner === 'focusany' ? 'FocusAny' : request.owner
+            const lines = [
+                t('runtime.consentMessage', {
+                    owner,
+                    title: request.title,
+                    version: request.version,
+                    size: formatSize(request.size),
+                }),
+            ]
             if (request.reason) {
-                lines.push(`用途：${request.reason}`)
+                lines.push(t('runtime.consentReason', { reason: request.reason }))
             }
-            lines.push('安装到 FocusAny 数据目录，可在「设置 → 运行环境」中查看、更新或卸载。')
+            lines.push(t('runtime.consentDetail'))
             try {
                 const result = await dialog.showMessageBox({
                     type: 'question',
-                    buttons: ['安装', '取消'],
+                    buttons: [t('runtime.install'), t('common.cancel')],
                     defaultId: 0,
                     cancelId: 1,
                     noLink: true,
                     message: lines[0],
                     detail: lines.slice(1).join('\n'),
-                    checkboxLabel: '记住我的选择',
+                    checkboxLabel: t('common.rememberChoice'),
                     checkboxChecked: true,
                 })
                 return { approved: result.response === 0, remember: !!result.checkboxChecked }

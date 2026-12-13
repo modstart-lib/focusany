@@ -4,19 +4,27 @@ import { SystemIcons } from '../asset/icon'
 
 export const StorePlugin: PluginRecord = {
     name: 'store',
-    title: t('plugin.market'),
+    get title() {
+        return t('plugin.market')
+    },
     version: '1.0.0',
     logo: SystemIcons.pluginStore,
-    description: t('system.storeDesc'),
+    get description() {
+        return t('system.storeDesc')
+    },
     main: '<root>/page/store.html',
     preload: '<system>',
     actions: [
         {
             name: 'default',
-            title: t('plugin.market'),
+            get title() {
+                return t('plugin.market')
+            },
             type: ActionTypeEnum.WEB,
             icon: SystemIcons.pluginStore,
-            matches: [t('plugin.market'), 'store'] as any,
+            get matches() {
+                return [t('plugin.market'), 'store'] as any
+            },
         },
     ],
 }

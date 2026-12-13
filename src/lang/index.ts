@@ -94,6 +94,11 @@ export const applyLocale = (lang: string) => {
     fireLocaleChange(lang)
 }
 
+/** Separator used when joining several names in a sentence (e.g. plugin titles). */
+export const listSeparator = () => {
+    return i18n.global.locale.value === 'zh-CN' ? '、' : ', '
+}
+
 export const t = (key: string, param: object | null = null) => {
     // check if exists key
     if (!(key in messages[i18n.global.locale.value])) {

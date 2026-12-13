@@ -11,20 +11,27 @@ import {
     checkRemoved,
     dirSizeOf,
     formatSize,
-    formatTime,
     getRuntimeInfo,
     installRuntime,
     listInstalled,
+    listRegistryRuntimes,
     pathExists,
     readInstallProgress,
     removeRuntime,
     runtimeRoot,
 } from '../../lib/runtime'
-import { resolveDeclarations, updateInfoOf, usersOfVersion } from '../../lib/runtimeVersion'
+import {
+    compareVersion,
+    latestVersion,
+    resolveDeclarations,
+    updateInfoOf,
+    usersOfVersion,
+} from '../../lib/runtimeVersion'
 import { testActionSet, testActionUnset } from '../../utils/test'
 import { PluginRecord } from '../../types/Manager'
 import SystemRuntimeRemoveDialog from './components/SystemRuntimeRemoveDialog.vue'
 import { runtimeFocusName } from './state'
+import { t } from '../../lang'
 
 type InstallTask = {
     key: string
@@ -49,6 +56,32 @@ type CheckResult = {
     at: number
 }
 
+/** 列表里的一个运行环境（同名多个版本归为一行） */
+type RuntimeGroup = {
+    name: string
+    title: string
+    description: string
+    /** 清单里当前平台的最新版本 */
+    latest: string | null
+    /** 清单里当前平台的全部版本（降序） */
+    versions: string[]
+    /** 本机已装版本（降序） */
+    installed: RuntimeInstalled[]
+    /** 清单有更新版本且本机还没装 */
+    canUpdate: boolean
+    /** 是否收录在清单里（插件声明了但清单没有的环境会变成 false） */
+    inRegistry: boolean
+}
+
+/** 展开后的一行版本 */
+type VersionRow = {
+    name: string
+    version: string
+    installed: RuntimeInstalled | null
+    sourceCount: number
+    latest: boolean
+}
+
 const installed = ref<RuntimeInstalled[]>([])
 const plugins = ref<PluginRecord[]>([])
 const registry = ref<Record<string, RuntimeRegistryInfo>>({})
@@ -56,16 +89,16 @@ const platformName = ref<'win' | 'osx' | 'linux'>('linux')
 const loading = ref(false)
 const installStates = ref<Record<string, InstallState>>({})
 const installErrors = ref<Record<string, string>>({})
-/** 这次安装是从「可安装」还是「更新」发起的（决定进度条画在哪） */
+/** 这次安装是从「安装」还是「升级」发起的（决定失败 / 成功提示的文案） */
 const installOrigin = ref<Record<string, 'install' | 'update'>>({})
-/** 更新发起时记录的旧版本，用于成功提示 */
+/** 升级发起时记录的旧版本，用于成功提示 */
 const updateFrom = ref<Record<string, string>>({})
 const checking = ref<Record<string, boolean>>({})
 const checkResults = ref<Record<string, CheckResult>>({})
 /** 运行环境的真实磁盘占用（name@version → 字节），列表加载后统计 */
 const diskSizes = ref<Record<string, number>>({})
 const removeDialog = ref<InstanceType<typeof SystemRuntimeRemoveDialog> | null>(null)
-/** 卡片「详情」折叠（安装路径 / 版本自检 / 安装于 / 使用情况），默认收起 */
+/** 展开某个运行环境的版本列表（按环境名，默认收起） */
 const expandedKeys = ref<Record<string, boolean>>({})
 
 const keyOf = (name: string, version: string) => `${name}@${version}`
@@ -78,6 +111,7 @@ watch(
     async (name) => {
         if (!name) return
         focusedName.value = name
+        expandedKeys.value = { ...expandedKeys.value, [name]: true }
         await nextTick()
         const el = document.querySelector(`[data-runtime="${name}"]`) as HTMLElement | null
         el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -129,31 +163,72 @@ const runtimeTitle = (name: string) => {
     return title ? title.replace(/运行时/g, '运行环境') : name
 }
 
-/** 已装 + 被插件声明的环境名：清单里的版本靠它来查（不额外新增枚举接口） */
-const knownNames = computed(() => {
+/**
+ * 列表：清单里登记的全部环境 + 本机已装的 + 插件声明的。
+ * 关键点是不再只枚举「已装 / 被插件声明」的环境，否则 mac 上全新安装时整页空白。
+ */
+const groups = computed<RuntimeGroup[]>(() => {
     const names = new Set<string>()
+    Object.keys(registry.value).forEach((name) => names.add(name))
     installed.value.forEach((item) => names.add(item.name))
     Object.keys(dependenciesByRuntime.value).forEach((name) => names.add(name))
-    return [...names]
+    const list: RuntimeGroup[] = []
+    for (const name of names) {
+        const info = registry.value[name]
+        const versions = info?.registryVersions || []
+        const installedOf = installed.value
+            .filter((item) => item.name === name)
+            .sort((a, b) => compareVersion(b.version, a.version))
+        const latest = latestVersion(versions)
+        const installedLatest = !!latest && installedOf.some((item) => item.version === latest)
+        list.push({
+            name,
+            title: runtimeTitle(name),
+            description: info?.description || '',
+            latest,
+            versions: [...versions],
+            installed: installedOf,
+            canUpdate: !!latest && installedOf.length > 0 && !installedLatest,
+            inRegistry: !!info,
+        })
+    }
+    return list
 })
 
-/** 本机认识的运行环境名（已装 + 插件声明）；一个都没有时给出提示而不是「都已安装」 */
-const hasKnownRuntime = computed(() => knownNames.value.length > 0)
+const buildRows = (group: RuntimeGroup): VersionRow[] => {
+    const versions = new Set<string>(group.versions)
+    group.installed.forEach((item) => versions.add(item.version))
+    return [...versions]
+        .sort((a, b) => compareVersion(b, a))
+        .map((version) => ({
+            name: group.name,
+            version,
+            installed: group.installed.find((item) => item.version === version) || null,
+            sourceCount:
+                registry.value[group.name]?.sources?.find((entry) => entry.version === version)?.urls?.length || 0,
+            latest: group.latest === version,
+        }))
+}
 
+/** 每个环境展开后要显示的版本行（清单版本 + 只存在于本机的旧版本） */
+const rowsByGroup = computed<Record<string, VersionRow[]>>(() => {
+    const map: Record<string, VersionRow[]> = {}
+    for (const group of groups.value) map[group.name] = buildRows(group)
+    return map
+})
+
+/** 清单里有、本机还没装的版本（测试与摘要用） */
 const installable = computed<InstallTask[]>(() => {
     const tasks: InstallTask[] = []
-    for (const name of knownNames.value) {
-        const info = registry.value[name]
-        if (!info) continue
-        const versions = new Set(installed.value.filter((item) => item.name === name).map((item) => item.version))
-        for (const version of info.registryVersions) {
-            if (versions.has(version)) continue
+    for (const group of groups.value) {
+        for (const row of rowsByGroup.value[group.name] || []) {
+            if (row.installed) continue
             tasks.push({
-                key: keyOf(name, version),
-                name,
-                version,
-                title: runtimeTitle(name),
-                sourceCount: info.sources.find((item) => item.version === version)?.urls.length || 0,
+                key: keyOf(row.name, row.version),
+                name: row.name,
+                version: row.version,
+                title: group.title,
+                sourceCount: row.sourceCount,
             })
         }
     }
@@ -164,7 +239,7 @@ const sizeOf = (item: RuntimeInstalled): number => diskSizes.value[keyOf(item.na
 
 const totalSize = computed(() => installed.value.reduce((sum, item) => sum + sizeOf(item), 0))
 
-const updateCount = computed(() => installed.value.filter((item) => updateOf(item)?.canUpdate).length)
+const updateCount = computed(() => groups.value.filter((group) => group.canUpdate).length)
 
 /** 已装版本相对清单最新版本的更新状态 */
 const updateOf = (item: RuntimeInstalled) =>
@@ -177,22 +252,22 @@ const updateOf = (item: RuntimeInstalled) =>
 /** 某个已装版本被哪些插件解析使用 */
 const usersOf = (item: RuntimeInstalled) => usersOfVersion(uses.value, item.name, item.version)
 
-const versionsOf = (item: RuntimeInstalled): Record<string, string> => {
-    const fresh = checkResults.value[keyOf(item.name, item.version)]
-    return fresh?.versions || item.binsVersion || {}
-}
-
 const errorsOf = (item: RuntimeInstalled): Record<string, string> => {
     return checkResults.value[keyOf(item.name, item.version)]?.errors || {}
 }
 
-const depsOf = (item: RuntimeInstalled): RuntimeDependency[] => dependenciesByRuntime.value[item.name] || []
+const checkErrorsOf = (row: VersionRow): [string, string][] =>
+    row.installed ? Object.entries(errorsOf(row.installed)) : []
 
-const isExpanded = (item: RuntimeInstalled) => !!expandedKeys.value[keyOf(item.name, item.version)]
+/** 这个已装版本正被插件解析使用（没有插件声明时一律为 false） */
+const isInUse = (item: RuntimeInstalled): boolean => usersOf(item).length > 0
 
-const toggleExpanded = (item: RuntimeInstalled) => {
-    const key = keyOf(item.name, item.version)
-    expandedKeys.value = { ...expandedKeys.value, [key]: !expandedKeys.value[key] }
+const depsOf = (name: string): RuntimeDependency[] => dependenciesByRuntime.value[name] || []
+
+const isExpanded = (group: RuntimeGroup) => !!expandedKeys.value[group.name]
+
+const toggleExpanded = (group: RuntimeGroup) => {
+    expandedKeys.value = { ...expandedKeys.value, [group.name]: !expandedKeys.value[group.name] }
 }
 
 const updateTaskOf = (item: RuntimeInstalled): InstallTask | null => {
@@ -208,20 +283,8 @@ const updateTaskOf = (item: RuntimeInstalled): InstallTask | null => {
     }
 }
 
-/** 正在安装的环境（name → 进度），同一环境同时只会有一个版本在装 */
-const activeInstalls = computed(() => {
-    const map: Record<string, { key: string; state: InstallState; origin?: 'install' | 'update' }> = {}
-    for (const [key, state] of Object.entries(installStates.value)) {
-        const name = key.split('@')[0]
-        if (!map[name]) map[name] = { key, state, origin: installOrigin.value[key] }
-    }
-    return map
-})
-
 const inUseHint = (message: string) =>
-    /RuntimeLocked|EBUSY|EPERM|EACCES|被占用/.test(message)
-        ? '目录正被占用（例如正在录屏、正在合并音视频），请先停止相关任务后重试。'
-        : ''
+    /RuntimeLocked|EBUSY|EPERM|EACCES|被占用/.test(message) ? t('runtime.inUseHint') : ''
 
 const doLoad = async () => {
     loading.value = true
@@ -230,10 +293,9 @@ const doLoad = async () => {
         const [list, pluginList] = await Promise.all([listInstalled(), window.$mapi.manager.listPlugin()])
         installed.value = list
         plugins.value = pluginList
-        await doLoadDiskSizes()
-        await doLoadRegistry()
+        await Promise.all([doLoadDiskSizes(), doLoadRegistry()])
     } catch (e: any) {
-        Dialog.tipError(`读取运行环境失败：${e?.message || e}`)
+        Dialog.tipError(t('runtime.loadFailed', { error: e?.message || e }))
     } finally {
         loading.value = false
     }
@@ -249,18 +311,30 @@ const doLoadDiskSizes = async () => {
     diskSizes.value = next
 }
 
+/** 清单枚举：优先整体拉取（含本机没装过的环境），失败时再按名字补已知的 */
 const doLoadRegistry = async () => {
-    const names = new Set<string>(installed.value.map((item) => item.name))
-    for (const item of dependencies.value) names.add(item.runtimeName)
     const next: Record<string, RuntimeRegistryInfo> = {}
+    try {
+        const list = await listRegistryRuntimes()
+        list.forEach((info) => {
+            next[info.name] = info
+        })
+    } catch {
+        // 宿主没有清单枚举接口时退回逐个查询，至少让已装 / 插件声明的环境可见
+    }
+    const names = new Set<string>()
+    installed.value.forEach((item) => names.add(item.name))
+    dependencies.value.forEach((item) => names.add(item.runtimeName))
     await Promise.all(
-        [...names].map(async (name) => {
-            try {
-                next[name] = await getRuntimeInfo(name)
-            } catch {
-                // 清单里没有该环境（例如插件声明了尚未收录的名字），忽略
-            }
-        }),
+        [...names]
+            .filter((name) => !next[name])
+            .map(async (name) => {
+                try {
+                    next[name] = await getRuntimeInfo(name)
+                } catch {
+                    // 清单里没有该环境（例如插件声明了尚未收录的名字），忽略
+                }
+            }),
     )
     registry.value = next
 }
@@ -273,38 +347,40 @@ const doOpenRuntimeDir = async (item: RuntimeInstalled) => {
     await window.$mapi.app.openPath(item.root)
 }
 
-const doCopyPath = async (text: string) => {
-    await window.$mapi.app.setClipboardText(text)
-    Dialog.tipSuccess('路径已复制到剪贴板')
-}
-
 const doOpenPlugin = async (pluginName: string) => {
     await window.$mapi.manager.openPlugin(pluginName)
 }
 
-const doInstall = async (task: InstallTask, option: { origin?: 'install' | 'update'; fromVersion?: string } = {}) => {
-    if (installStates.value[task.key]) return
+const doInstallVersion = async (
+    name: string,
+    version: string,
+    option: { origin?: 'install' | 'update'; fromVersion?: string } = {},
+) => {
+    const key = keyOf(name, version)
+    if (installStates.value[key]) return
     const origin = option.origin || 'install'
-    installErrors.value = { ...installErrors.value, [task.key]: '' }
-    installOrigin.value = { ...installOrigin.value, [task.key]: origin }
-    if (option.fromVersion) updateFrom.value = { ...updateFrom.value, [task.key]: option.fromVersion }
+    installErrors.value = { ...installErrors.value, [key]: '' }
+    installOrigin.value = { ...installOrigin.value, [key]: origin }
+    if (option.fromVersion) updateFrom.value = { ...updateFrom.value, [key]: option.fromVersion }
+    // 进度显示在展开的版本行上，这里顺手展开对应环境
+    expandedKeys.value = { ...expandedKeys.value, [name]: true }
     installStates.value = {
         ...installStates.value,
-        [task.key]: { phase: 'waiting', percent: 0, completed: 0, total: 0, speed: 0, startedAt: Date.now() },
+        [key]: { phase: 'waiting', percent: 0, completed: 0, total: 0, speed: 0, startedAt: Date.now() },
     }
     let lastCompleted = 0
     let lastAt = Date.now()
     const timer = window.setInterval(async () => {
-        const state = installStates.value[task.key]
+        const state = installStates.value[key]
         if (!state) return
         try {
-            const snapshot = await readInstallProgress(task.name, task.version)
+            const snapshot = await readInstallProgress(name, version)
             const now = Date.now()
             const delta = Math.max(0, snapshot.completed - lastCompleted)
             const elapsed = Math.max(1, now - lastAt) / 1000
             installStates.value = {
                 ...installStates.value,
-                [task.key]: {
+                [key]: {
                     ...state,
                     phase: snapshot.phase,
                     percent: snapshot.percent,
@@ -319,47 +395,62 @@ const doInstall = async (task: InstallTask, option: { origin?: 'install' | 'upda
             // 暂存目录正在被写入，忽略这一轮
         }
     }, 500)
+    const title = runtimeTitle(name)
     try {
-        await installRuntime(task.name, task.version)
+        await installRuntime(name, version)
         if (origin === 'update') {
-            const from = updateFrom.value[task.key] || ''
-            Dialog.tipSuccess(`新版 ${task.title} ${task.version} 已安装，旧版 ${from} 仍保留，可在列表中手动删除`)
+            const from = updateFrom.value[key] || ''
+            Dialog.tipSuccess(t('runtime.updateSuccess', { title, version, from }))
         } else {
-            Dialog.tipSuccess(`已安装 ${task.title} ${task.version}`)
+            Dialog.tipSuccess(t('runtime.installSuccess', { title, version }))
         }
     } catch (e: any) {
-        installErrors.value = { ...installErrors.value, [task.key]: e?.message || String(e) }
+        installErrors.value = { ...installErrors.value, [key]: e?.message || String(e) }
     } finally {
         window.clearInterval(timer)
         const next = { ...installStates.value }
-        delete next[task.key]
+        delete next[key]
         installStates.value = next
         await doLoad()
     }
 }
 
-const doUpdate = async (item: RuntimeInstalled) => {
-    const task = updateTaskOf(item)
-    if (!task) return
-    await doInstall(task, { origin: 'update', fromVersion: item.version })
+const doUpdate = async (group: RuntimeGroup) => {
+    if (!group.latest) return
+    await doInstallVersion(group.name, group.latest, {
+        origin: 'update',
+        fromVersion: group.installed[0]?.version || '',
+    })
+}
+
+const doInstallLatest = async (group: RuntimeGroup) => {
+    if (!group.latest) return
+    await doInstallVersion(group.name, group.latest)
 }
 
 const installPhaseText = (state: InstallState): string => {
     switch (state.phase) {
         case 'waiting':
-            return '准备下载'
+            return t('runtime.phaseWaiting')
         case 'downloading':
-            return `下载中 ${formatSize(state.completed)} / ${formatSize(state.total)}`
+            return t('runtime.phaseDownloading', {
+                done: formatSize(state.completed),
+                total: formatSize(state.total),
+            })
         case 'extracting':
-            return '下载完成，正在解压'
+            return t('runtime.phaseExtracting')
         default:
-            return '正在校验可执行文件'
+            return t('runtime.phaseVerifying')
     }
 }
 
 const doAskRemove = async (item: RuntimeInstalled) => {
     const size = await dirSizeOf(item.root)
-    removeDialog.value?.show(item, depsOf(item), { title: runtimeTitle(item.name), size, users: usersOf(item) })
+    removeDialog.value?.show(item, depsOf(item.name), {
+        title: runtimeTitle(item.name),
+        size,
+        users: usersOf(item),
+    })
 }
 
 const doRemove = async (item: RuntimeInstalled) => {
@@ -383,9 +474,15 @@ const doRecheck = async (item: RuntimeInstalled) => {
         checkResults.value = { ...checkResults.value, [key]: { ...result, at: Date.now() } }
         const failed = Object.keys(result.errors)
         if (failed.length) {
-            Dialog.tipError(`自检未通过：${failed.map((bin) => `${bin}（${result.errors[bin]}）`).join('，')}`)
+            Dialog.tipError(
+                t('runtime.checkFailedSummary', {
+                    items: failed
+                        .map((bin) => t('runtime.checkFailedInline', { bin, reason: result.errors[bin] }))
+                        .join('、'),
+                }),
+            )
         } else {
-            Dialog.tipSuccess('版本自检通过')
+            Dialog.tipSuccess(t('runtime.checkPassed'))
         }
     } finally {
         const next = { ...checking.value }
@@ -399,7 +496,7 @@ onMounted(async () => {
     testActionSet('systemRuntime.loaded', () => ({
         installed: toRaw(installed.value).length,
         installable: toRaw(installable.value).length,
-        updates: toRaw(installed.value).filter((item) => updateOf(item)?.canUpdate).length,
+        updates: updateCount.value,
         dependencies: toRaw(dependencies.value),
         totalSize: totalSize.value,
     }))
@@ -416,15 +513,34 @@ onMounted(async () => {
             users: toRaw(usersOf(item)).map((use) => use.pluginName),
         })),
     }))
+    // 列表视图的数据（每个环境一行，含清单版本 / 已装版本 / 能否升级）
+    testActionSet('systemRuntime.groups', () =>
+        toRaw(groups.value).map((group) => ({
+            name: group.name,
+            title: group.title,
+            inRegistry: group.inRegistry,
+            latest: group.latest,
+            versions: group.versions,
+            installed: group.installed.map((item) => item.version),
+            canUpdate: group.canUpdate,
+        })),
+    )
+    testActionSet('systemRuntime.expand', (option: { name: string; expanded?: boolean }) => {
+        expandedKeys.value = { ...expandedKeys.value, [option.name]: option.expanded !== false }
+        return true
+    })
     testActionSet('systemRuntime.refresh', () => doLoad())
     testActionSet('systemRuntime.install', (option: { name: string; version: string }) => {
         const task = installable.value.find((item) => item.name === option.name && item.version === option.version)
-        return task ? doInstall(task) : Promise.reject(new Error(`NoInstallTask: ${option.name}@${option.version}`))
+        if (!task) return Promise.reject(new Error(`NoInstallTask: ${option.name}@${option.version}`))
+        return doInstallVersion(task.name, task.version)
     })
     testActionSet('systemRuntime.update', async (option: { name: string; version: string }) => {
-        const item = installed.value.find((ent) => ent.name === option.name && ent.version === option.version)
-        if (!item) throw new Error(`NoRuntime: ${option.name}@${option.version}`)
-        await doUpdate(item)
+        const group = groups.value.find(
+            (item) => item.name === option.name && item.installed.some((ent) => ent.version === option.version),
+        )
+        if (!group) throw new Error(`NoRuntime: ${option.name}@${option.version}`)
+        await doUpdate(group)
         return true
     })
     testActionSet('systemRuntime.updateTask', (option: { name: string; version: string }) => {
@@ -462,6 +578,8 @@ onUnmounted(() => {
     testActionUnset([
         'systemRuntime.loaded',
         'systemRuntime.state',
+        'systemRuntime.groups',
+        'systemRuntime.expand',
         'systemRuntime.refresh',
         'systemRuntime.install',
         'systemRuntime.update',
@@ -477,353 +595,224 @@ onUnmounted(() => {
 
 <template>
     <div class="p-4">
-        <div class="flex items-start justify-between">
+        <div class="flex items-start justify-between gap-3">
             <div>
-                <div class="font-bold">
-                    运行环境
-                    <span class="runtime-meta font-normal text-gray-500 dark:text-gray-400 ml-2">
-                        插件按需下载的二进制依赖（FFmpeg / Python 等）
-                    </span>
-                </div>
+                <div class="font-bold">{{ $t('system.runtime') }}</div>
+                <div class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ $t('runtime.subtitle') }}</div>
             </div>
-            <div class="flex gap-2">
+            <div class="flex flex-shrink-0 gap-2">
                 <a-button @click="doOpenRoot">
                     <template #icon><icon-folder /></template>
-                    打开目录
+                    {{ $t('runtime.openDir') }}
                 </a-button>
-                <a-button type="primary" :loading="loading" @click="doLoad">
+                <a-button :loading="loading" @click="doLoad">
                     <template #icon><icon-refresh /></template>
-                    刷新
+                    {{ $t('common.refresh') }}
                 </a-button>
             </div>
         </div>
 
-        <!-- 一行摘要：三张大卡改成一句话，不占满整行 -->
-        <div class="runtime-body mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-gray-500 dark:text-gray-400">
-            <span
-                >已装 <span class="font-semibold text-default">{{ installed.length }}</span> 个</span
-            >
-            <span class="text-gray-300 dark:text-gray-600">·</span>
-            <span
-                >占用 <span class="font-semibold text-default">{{ formatSize(totalSize) }}</span></span
-            >
-            <span class="text-gray-300 dark:text-gray-600">·</span>
-            <span
-                ><span class="font-semibold text-default">{{ updateCount }}</span> 个可更新</span
-            >
-            <span class="text-gray-300 dark:text-gray-600">·</span>
-            <span
-                ><span class="font-semibold text-default">{{ installable.length }}</span> 个可安装</span
-            >
+        <!-- 一行摘要 -->
+        <div class="mt-3 flex flex-wrap items-center gap-x-2 text-sm text-gray-500 dark:text-gray-400">
+            <i18n-t keypath="runtime.installedCount" tag="span">
+                <template #count>
+                    <span class="font-semibold text-default">{{ installed.length }}</span>
+                </template>
+            </i18n-t>
+            <template v-if="totalSize">
+                <span class="text-gray-300 dark:text-gray-600">·</span>
+                <i18n-t keypath="runtime.diskUsage" tag="span">
+                    <template #size>
+                        <span class="font-semibold text-default">{{ formatSize(totalSize) }}</span>
+                    </template>
+                </i18n-t>
+            </template>
+            <template v-if="updateCount">
+                <span class="text-gray-300 dark:text-gray-600">·</span>
+                <i18n-t keypath="runtime.updatableCount" tag="span">
+                    <template #count>
+                        <span class="font-semibold text-orange-600 dark:text-orange-400">{{ updateCount }}</span>
+                    </template>
+                </i18n-t>
+            </template>
         </div>
 
-        <!-- 已安装 -->
-        <div class="mt-6 text-[15px] font-semibold">已安装</div>
-        <MEmpty v-if="!installed.length" text="还没有安装任何运行环境，插件需要时会先征求你的同意再下载" />
+        <MEmpty v-if="!groups.length && !loading" :text="$t('runtime.emptyNone')" />
+
+        <!-- 一个环境一行：右侧是安装 / 升级 / 版本 / 更多，展开后按版本安装或删除 -->
         <div
-            v-for="item in installed"
-            :key="keyOf(item.name, item.version)"
-            :data-runtime="item.name"
-            class="relative mt-3 overflow-hidden rounded-lg border border-default px-4 py-3"
-            :class="[
-                focusedName === item.name ? 'ring-2 ring-blue-400' : '',
-                updateOf(item)?.canUpdate ? 'bg-orange-50 dark:bg-orange-500/10' : '',
-            ]"
+            v-for="group in groups"
+            :key="group.name"
+            :data-runtime="group.name"
+            class="mt-3 rounded-lg border border-default px-4 py-3"
+            :class="focusedName === group.name ? 'ring-2 ring-blue-400' : ''"
         >
-            <div
-                v-if="updateOf(item)?.canUpdate"
-                class="absolute inset-y-0 left-0 w-1 bg-orange-400 dark:bg-orange-500"
-            />
-            <div class="flex items-start justify-between gap-3">
-                <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                    <span class="text-[14px] font-medium">{{ runtimeTitle(item.name) }}</span>
-                    <span
-                        class="text-[16px] font-semibold leading-none"
-                        :class="updateOf(item)?.canUpdate ? 'text-orange-600 dark:text-orange-400' : ''"
+            <div class="flex items-start gap-3">
+                <div class="min-w-0 flex-grow">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-[15px] font-semibold">{{ group.title }}</span>
+                        <a-tag v-if="group.installed.length" color="green">v{{ group.installed[0].version }}</a-tag>
+                        <a-tag v-if="group.installed.length > 1" color="gray">
+                            {{ $t('runtime.moreVersionsTag', { count: group.installed.length - 1 }) }}
+                        </a-tag>
+                        <a-tag v-if="!group.installed.length" color="gray">{{ $t('runtime.notInstalled') }}</a-tag>
+                        <a-tag v-if="!group.inRegistry" color="red">{{ $t('runtime.listMissing') }}</a-tag>
+                    </div>
+                    <div
+                        v-if="group.description"
+                        class="mt-1 line-clamp-2 text-sm text-gray-500 dark:text-gray-400"
+                        :title="group.description"
                     >
-                        v{{ item.version }}
-                    </span>
-                    <span class="runtime-meta text-gray-500 dark:text-gray-400">
-                        {{ item.platform }}-{{ item.arch }} · {{ formatSize(sizeOf(item)) }}
-                    </span>
-                    <a-tag v-if="updateOf(item)?.canUpdate" color="orange">可更新</a-tag>
-                    <a-tag v-else-if="updateOf(item)?.isLatest" color="green">已是最新</a-tag>
-                    <a-tag v-else-if="updateOf(item)?.newerInstalled" color="gray">
-                        已装更高版本 v{{ updateOf(item)?.newerInstalled }}
-                    </a-tag>
+                        {{ group.description }}
+                    </div>
                 </div>
                 <div class="flex flex-shrink-0 items-center gap-2">
                     <a-button
-                        v-if="updateOf(item)?.canUpdate"
+                        v-if="group.canUpdate"
                         type="primary"
-                        :loading="!!installStates[keyOf(item.name, updateOf(item)?.latest || '')]"
-                        @click="doUpdate(item)"
+                        :loading="!!installStates[keyOf(group.name, group.latest || '')]"
+                        @click="doUpdate(group)"
                     >
-                        更新到 v{{ updateOf(item)?.latest }}
+                        {{ $t('runtime.updateTo', { version: group.latest }) }}
                     </a-button>
-                    <a-button :loading="!!checking[keyOf(item.name, item.version)]" @click="doRecheck(item)">
-                        重新检测
+                    <a-button
+                        v-else-if="!group.installed.length && group.latest"
+                        type="primary"
+                        :loading="!!installStates[keyOf(group.name, group.latest)]"
+                        @click="doInstallLatest(group)"
+                    >
+                        {{ $t('runtime.install') }}
                     </a-button>
-                    <a-dropdown trigger="click" position="br">
-                        <a-button aria-label="更多操作">
+                    <a-button
+                        type="text"
+                        class="runtime-quiet-btn"
+                        :aria-expanded="isExpanded(group)"
+                        @click="toggleExpanded(group)"
+                    >
+                        <template #icon><icon-down :class="isExpanded(group) ? 'rotate-180' : ''" /></template>
+                        {{ $t('runtime.versionsCount', { count: (rowsByGroup[group.name] || []).length }) }}
+                    </a-button>
+                    <a-dropdown v-if="group.installed.length" trigger="click" position="br">
+                        <a-button :aria-label="$t('runtime.moreActions')">
                             <template #icon><icon-more /></template>
                         </a-button>
                         <template #content>
-                            <a-doption class="text-red-500" @click="doAskRemove(item)">卸载</a-doption>
+                            <a-doption
+                                v-for="item in group.installed"
+                                :key="item.version"
+                                class="text-red-500"
+                                @click="doAskRemove(item)"
+                            >
+                                {{ $t('runtime.removeVersion', { version: item.version }) }}
+                            </a-doption>
                         </template>
                     </a-dropdown>
                 </div>
             </div>
 
-            <div
-                v-if="updateOf(item)?.canUpdate"
-                class="runtime-body mt-1.5 flex items-center gap-1.5 font-medium text-default"
-            >
-                <icon-arrow-rise class="text-orange-500" />
-                <span>{{ item.version }}</span>
-                <span class="text-gray-400">→</span>
-                <span class="text-orange-600 dark:text-orange-400">{{ updateOf(item)?.latest }}</span>
-            </div>
-
-            <div v-if="activeInstalls[item.name]?.origin === 'update'" class="mt-3">
-                <a-progress
-                    :percent="(activeInstalls[item.name]?.state.percent || 0) / 100"
-                    :show-text="false"
-                    size="small"
-                />
-                <div class="runtime-meta mt-1 text-gray-500 dark:text-gray-400">
-                    正在更新到 v{{ updateTaskOf(item)?.version }} ·
-                    {{ installPhaseText(activeInstalls[item.name].state) }}
-                    <span v-if="(activeInstalls[item.name]?.state.speed || 0) > 0">
-                        · {{ formatSize(activeInstalls[item.name].state.speed) }}/s
-                    </span>
-                    <span> · {{ activeInstalls[item.name].state.percent }}%</span>
-                </div>
-            </div>
-
-            <!-- 详情：安装路径 / 版本自检 / 安装于 / 使用情况，默认收起 -->
-            <div class="mt-2">
-                <a-button
-                    type="text"
-                    class="runtime-quiet-btn px-1"
-                    :aria-expanded="isExpanded(item)"
-                    @click="toggleExpanded(item)"
-                >
-                    <template #icon>
-                        <icon-down :class="isExpanded(item) ? 'rotate-180' : ''" />
-                    </template>
-                    详情
-                </a-button>
-            </div>
-
-            <div v-if="isExpanded(item)" class="mt-1 space-y-2 rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-700/30">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span
-                        class="runtime-meta w-[5.5rem] flex-shrink-0 whitespace-nowrap text-gray-500 dark:text-gray-400"
-                        >安装路径</span
-                    >
-                    <span class="runtime-meta min-w-0 break-all font-mono text-gray-700 dark:text-gray-300">
-                        {{ item.root }}
-                    </span>
-                    <div class="flex flex-shrink-0 items-center">
-                        <a-tooltip content="复制路径" mini>
-                            <a-button
-                                type="text"
-                                shape="circle"
-                                class="runtime-icon-btn runtime-quiet-btn"
-                                aria-label="复制路径"
-                                @click="doCopyPath(item.root)"
-                            >
-                                <template #icon><icon-copy /></template>
-                            </a-button>
-                        </a-tooltip>
-                        <a-tooltip content="打开目录" mini>
-                            <a-button
-                                type="text"
-                                shape="circle"
-                                class="runtime-icon-btn runtime-quiet-btn"
-                                aria-label="打开目录"
-                                @click="doOpenRuntimeDir(item)"
-                            >
-                                <template #icon><icon-folder /></template>
-                            </a-button>
-                        </a-tooltip>
-                    </div>
-                </div>
-
-                <div class="flex gap-2">
-                    <span
-                        class="runtime-meta w-[5.5rem] flex-shrink-0 whitespace-nowrap text-gray-500 dark:text-gray-400"
-                        >版本自检</span
-                    >
-                    <div class="runtime-meta flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                        <span
-                            v-for="(version, binName) in versionsOf(item)"
-                            :key="binName"
-                            class="break-all font-mono text-gray-700 dark:text-gray-300"
-                        >
-                            {{ binName }}: {{ version }}
-                        </span>
-                        <span v-if="!Object.keys(versionsOf(item)).length" class="text-gray-400">未记录</span>
-                        <span v-for="(reason, binName) in errorsOf(item)" :key="`err-${binName}`" class="text-red-500">
-                            {{ binName }} 自检失败：{{ reason }}
-                        </span>
-                    </div>
-                </div>
-
-                <div class="flex gap-2">
-                    <span
-                        class="runtime-meta w-[5.5rem] flex-shrink-0 whitespace-nowrap text-gray-500 dark:text-gray-400"
-                        >安装于</span
-                    >
-                    <span class="runtime-meta min-w-0 text-gray-700 dark:text-gray-300">
-                        {{ formatTime(item.installedAt) }}
-                    </span>
-                </div>
-
-                <div v-if="item.channels?.length" class="flex gap-2">
-                    <span
-                        class="runtime-meta w-[5.5rem] flex-shrink-0 whitespace-nowrap text-gray-500 dark:text-gray-400"
-                        >下载通道</span
-                    >
-                    <span class="runtime-meta min-w-0 break-all text-gray-700 dark:text-gray-300">
-                        {{ item.channels.join('、') }}
-                    </span>
-                </div>
-
-                <div v-if="Object.keys(item.bins || {}).length" class="flex gap-2">
-                    <span
-                        class="runtime-meta w-[5.5rem] flex-shrink-0 whitespace-nowrap text-gray-500 dark:text-gray-400"
-                        >可执行文件</span
-                    >
-                    <span class="runtime-meta min-w-0 break-all text-gray-700 dark:text-gray-300">
-                        {{ Object.keys(item.bins).join('、') }}
-                    </span>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-2">
-                    <span
-                        class="runtime-meta w-[5.5rem] flex-shrink-0 whitespace-nowrap text-gray-500 dark:text-gray-400"
-                        >插件使用情况</span
-                    >
-                    <template v-if="usersOf(item).length">
-                        <span class="runtime-meta text-gray-700 dark:text-gray-300">
-                            {{ usersOf(item).length }} 个插件解析到此版本（按声明范围取最高版本）：
-                        </span>
-                        <a-tag
-                            v-for="use in usersOf(item)"
-                            :key="use.pluginName"
-                            class="cursor-pointer"
-                            :color="use.optional ? 'gray' : 'orange'"
-                            @click="doOpenPlugin(use.pluginName)"
-                        >
-                            {{ use.pluginTitle }}（{{ use.range }}）
+            <!-- 版本列表 -->
+            <div v-if="isExpanded(group)" class="mt-3 border-t border-default pt-2">
+                <div v-for="row in rowsByGroup[group.name]" :key="row.version" class="py-1">
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span class="text-sm font-medium">v{{ row.version }}</span>
+                        <a-tag v-if="row.installed" color="green">{{ $t('runtime.installedSection') }}</a-tag>
+                        <a-tag v-if="row.installed && isInUse(row.installed)" color="arcoblue">
+                            {{ $t('runtime.inUseTag') }}
                         </a-tag>
-                    </template>
-                    <span v-else class="runtime-meta text-gray-500 dark:text-gray-400">
-                        当前没有插件解析到此版本，可安全删除
-                    </span>
-                </div>
-            </div>
-        </div>
+                        <a-tag v-if="row.installed && row.latest" color="gray">{{ $t('runtime.isLatest') }}</a-tag>
+                        <a-tag v-if="!row.installed" color="gray">{{ $t('runtime.installableSection') }}</a-tag>
+                        <span v-if="row.installed" class="text-sm text-gray-500 dark:text-gray-400">
+                            {{ formatSize(sizeOf(row.installed)) }}
+                        </span>
+                        <div class="ml-auto flex items-center gap-1">
+                            <template v-if="row.installed">
+                                <a-button
+                                    type="text"
+                                    class="runtime-quiet-btn"
+                                    :loading="!!checking[keyOf(row.name, row.version)]"
+                                    @click="doRecheck(row.installed)"
+                                >
+                                    {{ $t('runtime.recheck') }}
+                                </a-button>
+                                <a-button
+                                    type="text"
+                                    class="runtime-quiet-btn"
+                                    @click="doOpenRuntimeDir(row.installed)"
+                                >
+                                    {{ $t('runtime.openDir') }}
+                                </a-button>
+                                <a-button type="text" status="danger" @click="doAskRemove(row.installed)">
+                                    {{ $t('runtime.remove') }}
+                                </a-button>
+                            </template>
+                            <a-button
+                                v-else
+                                type="primary"
+                                :loading="!!installStates[keyOf(row.name, row.version)]"
+                                @click="doInstallVersion(row.name, row.version)"
+                            >
+                                {{ $t('runtime.install') }}
+                            </a-button>
+                        </div>
+                    </div>
 
-        <!-- 可安装 -->
-        <div class="mt-6 flex items-center justify-between">
-            <div class="text-[15px] font-semibold">可安装</div>
-            <div class="runtime-meta text-gray-500 dark:text-gray-400">清单里有、本机还没装的版本</div>
-        </div>
-        <MEmpty
-            v-if="!installable.length"
-            :text="hasKnownRuntime ? '清单中的版本都已安装' : '暂无运行环境：插件需要时会在首次使用前征求同意再下载'"
-        />
-        <div
-            v-for="task in installable"
-            :key="task.key"
-            :data-runtime="task.name"
-            class="mt-3 rounded-lg border border-default px-4 py-3"
-            :class="focusedName === task.name ? 'ring-2 ring-blue-400' : ''"
-        >
-            <div class="flex items-start justify-between gap-3">
-                <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                    <span class="text-[14px] font-medium">{{ task.title }}</span>
-                    <span class="text-[16px] font-semibold leading-none">v{{ task.version }}</span>
-                    <span class="runtime-meta text-gray-500 dark:text-gray-400">
-                        将尝试 {{ task.sourceCount }} 个下载源（官方直连 + 国内加速通道）
-                    </span>
+                    <div v-if="installStates[keyOf(row.name, row.version)]" class="mt-2">
+                        <a-progress
+                            :percent="installStates[keyOf(row.name, row.version)].percent / 100"
+                            :show-text="false"
+                        />
+                        <div class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                            {{ installPhaseText(installStates[keyOf(row.name, row.version)]) }}
+                            <span v-if="installStates[keyOf(row.name, row.version)].speed > 0">
+                                · {{ formatSize(installStates[keyOf(row.name, row.version)].speed) }}/s
+                            </span>
+                            <span> · {{ installStates[keyOf(row.name, row.version)].percent }}%</span>
+                        </div>
+                    </div>
+
+                    <a-alert
+                        v-if="installErrors[keyOf(row.name, row.version)]"
+                        class="mt-2"
+                        type="error"
+                        :show-icon="true"
+                    >
+                        <div class="font-bold">
+                            {{
+                                installOrigin[keyOf(row.name, row.version)] === 'update'
+                                    ? $t('runtime.updateFailedKeepOld')
+                                    : $t('runtime.installFailed')
+                            }}
+                        </div>
+                        <div class="mt-1 break-all text-sm">{{ installErrors[keyOf(row.name, row.version)] }}</div>
+                        <div v-if="inUseHint(installErrors[keyOf(row.name, row.version)])" class="mt-1 text-sm">
+                            {{ inUseHint(installErrors[keyOf(row.name, row.version)]) }}
+                        </div>
+                    </a-alert>
+
+                    <div
+                        v-for="entry in checkErrorsOf(row)"
+                        :key="entry[0]"
+                        class="mt-1 break-all text-sm text-red-500"
+                    >
+                        {{ $t('runtime.checkFailed', { bin: entry[0], reason: entry[1] }) }}
+                    </div>
                 </div>
-                <a-button
-                    class="flex-shrink-0"
-                    type="primary"
-                    :loading="!!installStates[task.key]"
-                    :disabled="!!installStates[task.key]"
-                    @click="doInstall(task)"
+
+                <div
+                    v-if="depsOf(group.name).length"
+                    class="mt-2 flex flex-wrap items-center gap-2 border-t border-default pt-2"
                 >
-                    安装
-                </a-button>
-            </div>
-            <div v-if="installStates[task.key] && installOrigin[task.key] !== 'update'" class="mt-3">
-                <a-progress :percent="installStates[task.key].percent / 100" :show-text="false" size="small" />
-                <div class="runtime-meta mt-1 text-gray-500 dark:text-gray-400">
-                    {{ installPhaseText(installStates[task.key]) }}
-                    <span v-if="installStates[task.key].speed > 0">
-                        · {{ formatSize(installStates[task.key].speed) }}/s
-                    </span>
-                    <span> · {{ installStates[task.key].percent }}%</span>
-                </div>
-            </div>
-            <div v-if="installErrors[task.key]" class="mt-3">
-                <a-alert type="error" :show-icon="true">
-                    <div class="font-bold">
-                        {{ installOrigin[task.key] === 'update' ? '更新失败，旧版本未受影响' : '安装失败' }}
-                    </div>
-                    <div class="runtime-meta mt-1 break-all">
-                        {{
-                            /源|通道|下载|校验/.test(installErrors[task.key])
-                                ? '下面是从下载层带回来的尝试记录（试过的通道与各自原因）：'
-                                : '错误详情：'
-                        }}
-                    </div>
-                    <div class="runtime-meta mt-1 break-all">{{ installErrors[task.key] }}</div>
-                    <div v-if="inUseHint(installErrors[task.key])" class="runtime-meta mt-1">
-                        {{ inUseHint(installErrors[task.key]) }}
-                    </div>
-                </a-alert>
-            </div>
-        </div>
-
-        <!-- 谁在依赖它 -->
-        <div class="mt-6 flex items-center justify-between">
-            <div class="text-[15px] font-semibold">插件依赖</div>
-            <div class="runtime-meta text-gray-500 dark:text-gray-400">来自已装插件 config.json 里的 runtimes 声明</div>
-        </div>
-        <MEmpty v-if="!Object.keys(dependenciesByRuntime).length" text="还没有插件声明运行环境依赖" />
-        <div
-            v-for="(deps, runtimeName) in dependenciesByRuntime"
-            :key="runtimeName"
-            class="mt-3 rounded-lg border border-default px-4 py-3"
-        >
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span class="text-[14px] font-medium">{{ runtimeTitle(String(runtimeName)) }}</span>
-                <a-tag v-if="!installed.some((item) => item.name === runtimeName)" color="red">未安装</a-tag>
-                <span class="runtime-meta text-gray-500 dark:text-gray-400">{{ deps.length }} 个插件依赖它</span>
-            </div>
-            <div v-for="dep in deps" :key="dep.pluginName" class="mt-2 flex items-center justify-between gap-3">
-                <div class="flex min-w-0 flex-wrap items-center gap-2">
-                    <span class="runtime-body">{{ dep.pluginTitle }}</span>
-                    <a-tag :color="dep.optional ? 'gray' : 'orange'">{{ dep.optional ? '可选' : '必需' }}</a-tag>
-                    <a-tag>声明 {{ dep.range }}</a-tag>
-                    <a-tag color="arcoblue">
-                        解析到
-                        {{
-                            uses.find((use) => use.pluginName === dep.pluginName && use.runtimeName === dep.runtimeName)
-                                ?.resolved || '无可用版本'
-                        }}
+                    <span class="text-sm text-gray-500 dark:text-gray-400">{{ $t('runtime.pluginUsage') }}</span>
+                    <a-tag
+                        v-for="dep in depsOf(group.name)"
+                        :key="dep.pluginName"
+                        class="cursor-pointer"
+                        :color="dep.optional ? 'gray' : 'orange'"
+                        @click="doOpenPlugin(dep.pluginName)"
+                    >
+                        {{ $t('runtime.pluginRange', { title: dep.pluginTitle, range: dep.range }) }}
                     </a-tag>
-                    <a-tooltip v-if="dep.reason" :content="dep.reason" position="top">
-                        <icon-info-circle class="text-gray-400" />
-                    </a-tooltip>
                 </div>
-                <a-button type="text" class="flex-shrink-0" @click="doOpenPlugin(dep.pluginName)">打开插件</a-button>
             </div>
         </div>
 
@@ -832,32 +821,14 @@ onUnmounted(() => {
 </template>
 
 <style scoped lang="less">
-/* 本页字号阶梯：正文 13px / 元信息 12px，行高统一 1.5 */
-.runtime-body {
-    font-size: 13px;
-    line-height: 1.5;
-}
-
-.runtime-meta {
-    font-size: 12px;
-    line-height: 1.5;
-}
-
-/* 次要工具按钮（详情 / 复制路径 / 打开目录）：颜色跟主题变量走。
-   Arco 的文本按钮色不随本项目 data-theme 切换，深色模式下会黑到看不见。 */
+/* Arco 的文本按钮不跟随本项目 body[data-theme=dark]，深色模式下会灰到看不清 */
 .arco-btn.runtime-quiet-btn {
     color: var(--color-text);
-    opacity: 0.7;
+    opacity: 0.72;
 
     &:hover,
     &:focus-visible {
         opacity: 1;
     }
-}
-
-/* 图标按钮的键盘焦点环走主题色，深浅色都可见 */
-.runtime-icon-btn:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 1px;
 }
 </style>

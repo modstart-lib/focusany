@@ -10,7 +10,7 @@ export const useWorkflowPage = () => {
     const currentId = ref('')
     const viewMode = ref<'list' | 'edit' | 'history'>('list')
     const historyWorkflowId = ref('')
-    const name = ref('自动化工作流')
+    const name = ref('')
     const selectedNodeId = ref('')
     const running = ref(false)
     const runningWorkflowIds = ref<string[]>([])
@@ -121,14 +121,14 @@ export const useWorkflowPage = () => {
             {
                 id: createId('node'),
                 type: 'trigger',
-                title: '手动触发',
+                title: t('workflow.triggerManual'),
                 x: 560,
                 y: 80,
                 properties: defaultWorkflowNodeProperties('trigger'),
             },
         ]
         const record = await window.$mapi.workflow.insert({
-            name: '自动化工作流',
+            name: t('workflow.defaultWorkflowName'),
             data: { nodes: graphNodes, edges: [] },
         })
         await loadList()
@@ -209,7 +209,7 @@ export const useWorkflowPage = () => {
         const node: WorkflowNode = {
             id: createId('node'),
             type,
-            title: workflowNodeTypes.find((item) => item.type === type)?.title || t('workflow.node'),
+            title: workflowNodeTypes().find((item) => item.type === type)?.title || t('workflow.node'),
             x: position?.x ?? (last ? last.x : 560),
             y: position?.y ?? (last ? last.y + 130 : 80),
             properties: defaultWorkflowNodeProperties(type),

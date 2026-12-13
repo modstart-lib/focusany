@@ -1,4 +1,5 @@
 import electron from 'electron'
+import { t } from '../config/lang'
 
 // `ClipboardItem` only exists on the CommonJS exports of `electron`, while the ESM
 // named export list of older runtimes does not include it. Importing it as a named
@@ -14,7 +15,7 @@ export type ClipboardItemData = Record<string, string | Blob>
 
 export const makeClipboardItem = (items: ClipboardItemData): Electron.ClipboardItem => {
     if (!ClipboardItem) {
-        throw new Error('ClipboardItem 不可用，需要 Electron 44 或更高版本')
+        throw new Error(t('pluginError.clipboardUnsupported'))
     }
     return new ClipboardItem(items)
 }

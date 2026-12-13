@@ -8,6 +8,8 @@
 import { compareVersion, maxSatisfying, satisfies } from '../../electron/mapi/manager/runtime/semver'
 import type { RuntimeDependency, RuntimeInstalled } from './runtime'
 
+export { compareVersion }
+
 /** 清单里的最高版本（registryVersions 已是降序，这里再兜一层） */
 export const latestVersion = (versions: string[]): string | null => {
     let picked: string | null = null
@@ -43,9 +45,8 @@ export const updateInfoOf = (
     const isLatest = compareVersion(version, latest) >= 0
     const installedLatest = installedVersions.some((item) => compareVersion(item, latest) >= 0)
     const newerInstalled =
-        installedVersions
-            .filter((item) => compareVersion(item, version) > 0)
-            .sort((a, b) => compareVersion(b, a))[0] || null
+        installedVersions.filter((item) => compareVersion(item, version) > 0).sort((a, b) => compareVersion(b, a))[0] ||
+        null
     return {
         latest,
         isLatest,
@@ -66,7 +67,10 @@ export type RuntimeDeclarationUse = {
 }
 
 /** 插件声明 + 已装版本 → 每个插件实际会解析到哪个版本 */
-export const resolveDeclarations = (deps: RuntimeDependency[], installed: RuntimeInstalled[]): RuntimeDeclarationUse[] => {
+export const resolveDeclarations = (
+    deps: RuntimeDependency[],
+    installed: RuntimeInstalled[],
+): RuntimeDeclarationUse[] => {
     return deps.map((dep) => {
         const range = dep.range || '*'
         const versions = installed.filter((item) => item.name === dep.runtimeName).map((item) => item.version)

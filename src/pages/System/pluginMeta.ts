@@ -1,4 +1,5 @@
 import { PluginRecord, PluginType } from '../../types/Manager'
+import { t } from '../../lang'
 
 /**
  * 「已安装插件」页的展示规则：来源、权限说明、版本比较、错误文案。
@@ -9,52 +10,49 @@ export type PluginSourceKey = 'system' | 'store' | 'zip' | 'dir'
 export const pluginSourceOf = (plugin: PluginRecord): { key: PluginSourceKey; label: string; color: string } => {
     switch (plugin.type) {
         case PluginType.SYSTEM:
-            return { key: 'system', label: '内置', color: 'gray' }
+            return { key: 'system', label: t('plugin.sourceSystem'), color: 'gray' }
         case PluginType.STORE:
-            return { key: 'store', label: '市场包', color: 'arcoblue' }
+            return { key: 'store', label: t('plugin.sourceStore'), color: 'arcoblue' }
         case PluginType.ZIP:
-            return { key: 'zip', label: '本地 ZIP', color: 'green' }
+            return { key: 'zip', label: t('plugin.sourceZip'), color: 'green' }
         case PluginType.DIR:
-            return { key: 'dir', label: '开发目录', color: 'orange' }
+            return { key: 'dir', label: t('plugin.sourceDir'), color: 'orange' }
         default:
-            return { key: 'dir', label: '未知来源', color: 'gray' }
+            return { key: 'dir', label: t('plugin.sourceUnknown'), color: 'gray' }
     }
 }
 
-export const PLUGIN_SOURCE_FILTERS: { key: PluginSourceKey | 'all'; label: string }[] = [
-    { key: 'all', label: '全部来源' },
-    { key: 'store', label: '市场包' },
-    { key: 'zip', label: '本地 ZIP' },
-    { key: 'dir', label: '开发目录' },
-    { key: 'system', label: '内置' },
+/** Built at call time so the labels follow the current language. */
+export const pluginSourceFilters = (): { key: PluginSourceKey | 'all'; label: string }[] => [
+    { key: 'all', label: t('plugin.filterAllSources') },
+    { key: 'store', label: t('plugin.sourceStore') },
+    { key: 'zip', label: t('plugin.sourceZip') },
+    { key: 'dir', label: t('plugin.sourceDir') },
+    { key: 'system', label: t('plugin.sourceSystem') },
 ]
 
-export const PLUGIN_SORT_OPTIONS: { key: 'default' | 'recent' | 'name'; label: string }[] = [
-    { key: 'default', label: '默认排序' },
-    { key: 'recent', label: '最近安装' },
-    { key: 'name', label: '按名称' },
+export const pluginSortOptions = (): { key: 'default' | 'recent' | 'name'; label: string }[] => [
+    { key: 'default', label: t('plugin.sortDefault') },
+    { key: 'recent', label: t('plugin.sortRecent') },
+    { key: 'name', label: t('plugin.sortName') },
 ]
 
-/** 权限中文说明：title 是「它能做什么」，reason 是「为什么插件要它」 */
-export const PLUGIN_PERMISSION_INFO: Record<string, { title: string; reason: string }> = {
-    File: {
-        title: '读写本机文件',
-        reason: '插件要读写你选择的文件（例如批量重命名、压缩、导出）；没有这个权限时相关按钮会直接提示缺少权限',
-    },
-    ClipboardManage: {
-        title: '读取与写入剪贴板',
-        reason: '插件要监听或改写剪贴板内容（例如剪贴板历史、一键翻译选中的文字）',
-    },
-    Api: {
-        title: '访问 FocusAny 官方接口',
-        reason: '插件要用你的账号调用官方服务（例如同步收藏、发布插件），请求会带上你的登录状态',
-    },
+/** Permission copy: title says what it can do, reason says why the plugin needs it. */
+const PLUGIN_PERMISSION_KEYS: Record<string, { title: string; reason: string }> = {
+    File: { title: 'permission.fileTitle', reason: 'permission.fileReason' },
+    ClipboardManage: { title: 'permission.clipboardTitle', reason: 'permission.clipboardReason' },
+    Api: { title: 'permission.apiTitle', reason: 'permission.apiReason' },
 }
 
-export const pluginPermissionTitle = (permission: string) => PLUGIN_PERMISSION_INFO[permission]?.title || permission
+export const pluginPermissionTitle = (permission: string) => {
+    const key = PLUGIN_PERMISSION_KEYS[permission]?.title
+    return key ? t(key) : permission
+}
 
-export const pluginPermissionReason = (permission: string) =>
-    PLUGIN_PERMISSION_INFO[permission]?.reason || '插件申请了这个权限，但当前版本没有为它写中文说明'
+export const pluginPermissionReason = (permission: string) => {
+    const key = PLUGIN_PERMISSION_KEYS[permission]?.reason
+    return key ? t(key) : t('permission.fallbackReason')
+}
 
 /** 版本号比较：a > b 返回 1，相等 0，小于 -1（只按数字段比较，够用且不引依赖） */
 export const compareVersion = (a: string, b: string): number => {
@@ -71,7 +69,7 @@ export const compareVersion = (a: string, b: string): number => {
 }
 
 export const formatInstalledAt = (timestamp?: number) => {
-    if (!timestamp) return '未知时间'
+    if (!timestamp) return t('common.unknownTime')
     const date = new Date(timestamp)
     const pad = (n: number) => `${n}`.padStart(2, '0')
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(
@@ -96,75 +94,79 @@ export const describePluginError = (error: any): string => {
     const rules: { match: RegExp; text: (m: RegExpMatchArray) => string }[] = [
         {
             match: /PluginFormatError:-3/,
-            text: () => '只支持 .zip 格式的插件包，请重新打包后再试',
+            text: () => t('pluginError.zipOnly'),
         },
         {
             match: /PluginFormatError:-4/,
-            text: () => '这个压缩包打不开：可能下载不完整或已损坏，请重新获取插件包',
+            text: () => t('pluginError.unreadableArchive'),
         },
         {
             match: /PluginFormatError:-5/,
-            text: () => '压缩包里没有 config.json，这不是一个 FocusAny 插件包',
+            text: () => t('pluginError.noConfig'),
         },
         {
             match: /PluginFormatError:-6/,
-            text: () => '插件包的 config.json 不是合法 JSON（常见原因：多了逗号、用了单引号）',
+            text: () => t('pluginError.invalidConfig'),
         },
         {
             match: /PluginFormatError:-8/,
-            text: () => '插件包的 config.json 缺少 name（插件标识）或 version（版本号）',
+            text: () => t('pluginError.missingFields'),
         },
         {
             match: /PluginFormatError:-9/,
-            text: () => '压缩包解压后的 config.json 与包内声明不一致，插件包可能不完整',
+            text: () => t('pluginError.configMismatch'),
         },
         {
             match: /PluginFormatError/,
-            text: () => '插件包格式不正确，请确认它是按 FocusAny 规范打包的 .zip',
+            text: () => t('pluginError.badFormat'),
         },
         {
             match: /PluginInstallError/,
-            text: () => '解压插件包失败：可能是压缩包损坏，或磁盘没有足够空间',
+            text: () => t('pluginError.extractFailed'),
         },
         {
             match: /PluginAlreadyExists/,
-            text: () => '已有同名插件。要覆盖升级请确认「用新包覆盖升级」，否则请先卸载旧版本',
+            text: () => t('pluginError.alreadyExists'),
         },
         {
             match: /PluginUpgradeDirConflict:([^\s]+)/,
-            text: (m) => `插件「${m[1]}」来自开发目录，不能直接用 ZIP 覆盖。请到插件开发目录里更新源码后点「刷新」`,
+            text: (m) => t('pluginError.upgradeDirConflict', { name: m[1] }),
         },
         {
             match: /PluginUpgradeFailed:([^:]+):(.*)/,
-            text: (m) => `插件「${m[1]}」升级失败，旧版本已恢复可用。原因：${describePluginError(m[2] || '未知错误')}`,
+            text: (m) =>
+                t('pluginError.upgradeFailed', {
+                    name: m[1],
+                    reason: describePluginError(m[2] || t('common.unknownError')),
+                }),
         },
         {
             match: /PluginNotSupportPlatform/,
-            text: () => '这个插件不支持当前系统',
+            text: () => t('pluginError.platformUnsupported'),
         },
         {
             match: /PluginVersionNotMatch/,
-            text: () => '这个插件要求更高版本的 FocusAny，请先升级应用',
+            text: () => t('pluginError.versionTooLow'),
         },
         {
             match: /PluginEditionNotMatch/,
-            text: () => '这个插件需要 Pro 版 FocusAny',
+            text: () => t('pluginError.proRequired'),
         },
         {
             match: /PluginNotValid/,
-            text: () => '插件目录里没有可用的 config.json，安装没有完成',
+            text: () => t('pluginError.notValid'),
         },
         {
             match: /PluginSystemProtected:([^\s]+)/,
-            text: (m) => `「${m[1]}」是内置插件，不能卸载或停用`,
+            text: (m) => t('pluginError.systemProtected', { name: m[1] }),
         },
         {
             match: /PluginDisabled:([^\s]+)/,
-            text: (m) => `插件「${m[1]}」已停用`,
+            text: (m) => t('pluginError.disabled', { name: m[1] }),
         },
         {
             match: /PluginNotExists/,
-            text: () => '插件不存在，可能已经被卸载',
+            text: () => t('pluginError.notExists'),
         },
     ]
     for (const rule of rules) {

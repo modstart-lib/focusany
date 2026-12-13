@@ -6,6 +6,7 @@
  * 下完整文件、算出同一个 sha256 才接受（流量 ×2），否则拒绝并说明原因。
  * 当前 registry 里每个归档都带 size + sha256，所以运行时安装不会走到这里。
  */
+import { t } from '../../../config/lang'
 import fs from 'fs'
 import path from 'path'
 import { DownloadError, DownloadProgress, DownloadResult, DownloadSource, DownloadStats } from './types'
@@ -53,10 +54,14 @@ export const runQuorumDownload = async (opts: QuorumOption): Promise<DownloadRes
     if (picked.length < need) {
         throw new DownloadError(
             'NoSource',
-            `没有校验依据时需要至少 ${need} 条不同通道互相比对，实际只有 ${picked.length} 条可用（${picked.map((item) => sourceLabel(item)).join('、') || '无'}）`,
+            t('downloadError.quorumNeedSources', {
+                need,
+                count: picked.length,
+                labels: picked.map((item) => sourceLabel(item)).join(t('common.listSeparator')) || t('common.none'),
+            }),
         )
     }
-    opts.onLog?.(`无 pin 校验依据，改用 quorum 校验（${picked.map((item) => sourceLabel(item)).join(' vs ')}）`)
+    opts.onLog?.(t('downloadError.quorumFallback', { labels: picked.map((item) => sourceLabel(item)).join(' vs ') }))
 
     const results: { label: string; url: string; path: string; bytes: number; sha256: string }[] = []
     const dir = path.dirname(opts.dest)
@@ -94,7 +99,7 @@ export const runQuorumDownload = async (opts: QuorumOption): Promise<DownloadRes
             await clearPartFiles(tempDest)
             await fs.promises.rm(tempDest, { force: true })
             if (error.code === 'Aborted' || error.code === 'DiskFull') throw error
-            throw new DownloadError('NoSource', `quorum 校验失败：通道 ${label} 下载失败（${error.message}）`)
+            throw new DownloadError('NoSource', t('downloadError.quorumChannelFailed', { label, error: error.message }))
         }
     }
 
@@ -106,7 +111,7 @@ export const runQuorumDownload = async (opts: QuorumOption): Promise<DownloadRes
             await fs.promises.rm(path.join(dir, `.${base}.quorum-${results.indexOf(item)}`), { force: true })
         }
         const detail = results.map((item) => `${item.label}=${item.sha256}(${item.bytes}B)`).join('；')
-        throw new DownloadError('HashMismatch', `没有 pin 校验依据，各通道内容不一致，拒绝安装（${detail}）`)
+        throw new DownloadError('HashMismatch', t('downloadError.quorumMismatch', { detail }))
     }
 
     for (let index = 1; index < results.length; index++) {

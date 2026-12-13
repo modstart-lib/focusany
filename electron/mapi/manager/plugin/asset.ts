@@ -1,4 +1,5 @@
 import path from 'path'
+import { t } from '../../../config/lang'
 import fs from 'fs'
 import { Files } from '../../file/main'
 import { PluginContext } from '../type'
@@ -25,8 +26,11 @@ export class AssetPermissionDeniedError extends Error {
 
     constructor(pluginName: string, api: string) {
         super(
-            `插件「${pluginName}」调用 asset.${api} 需要 File 权限，` +
-                `请在 config.json 的 permissions 里加上 "File" 后重新安装`,
+            t('pluginError.missingPermission', {
+                plugin: pluginName,
+                api: `asset.${api}`,
+                permission: 'File',
+            }),
         )
         // name 即错误码：页面侧看到的 message 形如 `AssetPermissionDenied: 插件「X」…`
         this.name = 'AssetPermissionDenied'

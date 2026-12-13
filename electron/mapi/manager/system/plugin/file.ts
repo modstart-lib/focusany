@@ -15,10 +15,14 @@ import { ManagerSystem } from '../index'
 
 export const FilePlugin: PluginRecord = {
     name: 'file',
-    title: t('system.fileLaunch'),
+    get title() {
+        return t('system.fileLaunch')
+    },
     version: '1.0.0',
     logo: SystemIcons.folder,
-    description: t('system.fileLaunchDesc'),
+    get description() {
+        return t('system.fileLaunchDesc')
+    },
     main: null,
     preload: null,
     actions: [],

@@ -4,138 +4,208 @@ import { SystemIcons } from '../asset/icon'
 
 export const SystemPlugin: PluginRecord = {
     name: 'system',
-    title: t('system.title'),
+    get title() {
+        return t('system.title')
+    },
     version: '1.0.0',
     logo: SystemIcons.pluginSystem,
-    description: t('system.desc'),
+    get description() {
+        return t('system.desc')
+    },
     main: '<root>/page/system.html',
     preload: '<system>',
     actions: [
         {
             name: 'page-data',
-            title: t('system.dataCenter'),
+            get title() {
+                return t('system.dataCenter')
+            },
             type: ActionTypeEnum.WEB,
             icon: SystemIcons.database,
-            matches: [t('system.dataCenter'), 'data'] as any,
+            get matches() {
+                return [t('system.dataCenter'), 'data'] as any
+            },
         },
         {
             name: 'page-setting',
-            title: t('system.functionSettings'),
+            get title() {
+                return t('system.functionSettings')
+            },
             type: ActionTypeEnum.WEB,
             icon: SystemIcons.pluginSystem,
-            matches: [t('system.functionSettings'), 'setting'] as any,
+            get matches() {
+                return [t('system.functionSettings'), 'setting'] as any
+            },
         },
         {
             name: 'page-plugin',
-            title: t('system.pluginManagement'),
+            get title() {
+                return t('system.pluginManagement')
+            },
             type: ActionTypeEnum.WEB,
             icon: SystemIcons.plugin,
-            matches: [t('system.pluginManagement'), 'plugin'] as any,
+            get matches() {
+                return [t('system.pluginManagement'), 'plugin'] as any
+            },
         },
         {
             name: 'page-runtime',
-            title: t('system.runtime'),
+            get title() {
+                return t('system.runtime')
+            },
             type: ActionTypeEnum.WEB,
             icon: SystemIcons.runtime,
             // 对象写法（{type:'text', text}）：字符串匹配在启动器侧历史上被当成纯文本处理，
             // 这里显式登记中文名 / 英文关键词 / 旧叫法（「运行时」）三个别名，
             // 两边（主进程 normalAction / 渲染层展示）都按对象解析
-            matches: [
-                {type: ActionMatchTypeEnum.TEXT, text: t('system.runtime')},
-                {type: ActionMatchTypeEnum.TEXT, text: 'runtime'},
-                {type: ActionMatchTypeEnum.TEXT, text: '运行时'},
-            ] as any,
+            get matches() {
+                return [
+                    { type: ActionMatchTypeEnum.TEXT, text: t('system.runtime') },
+                    { type: ActionMatchTypeEnum.TEXT, text: 'runtime' },
+                    { type: ActionMatchTypeEnum.TEXT, text: '运行时' },
+                ] as any
+            },
         },
         {
             name: 'page-action',
-            title: t('system.actionManagement'),
+            get title() {
+                return t('system.actionManagement')
+            },
             type: ActionTypeEnum.WEB,
             icon: SystemIcons.command,
-            matches: [t('system.actionManagement'), 'action'] as any,
+            get matches() {
+                return [t('system.actionManagement'), 'action'] as any
+            },
         },
         {
             name: 'page-file',
-            title: t('system.fileLaunch'),
+            get title() {
+                return t('system.fileLaunch')
+            },
             type: ActionTypeEnum.WEB,
             icon: SystemIcons.folder,
-            matches: [t('system.fileLaunch'), 'file'] as any,
+            get matches() {
+                return [t('system.fileLaunch'), 'file'] as any
+            },
         },
         {
             name: 'page-launch',
-            title: t('system.hotkeys'),
+            get title() {
+                return t('system.hotkeys')
+            },
             type: ActionTypeEnum.WEB,
             icon: SystemIcons.thunder,
-            matches: [t('system.hotkeys'), 'launch'] as any,
+            get matches() {
+                return [t('system.hotkeys'), 'launch'] as any
+            },
         },
         {
             name: 'page-model',
-            title: t('system.aiModel'),
+            get title() {
+                return t('system.aiModel')
+            },
             type: ActionTypeEnum.WEB,
             icon: SystemIcons.model,
-            matches: [t('system.aiModel'), 'model'] as any,
+            get matches() {
+                return [t('system.aiModel'), 'model'] as any
+            },
         },
         {
             name: 'page-mcp',
             title: 'MCP',
             type: ActionTypeEnum.WEB,
             icon: SystemIcons.mcp,
-            matches: ['MCP', 'mcp'] as any,
+            get matches() {
+                return ['MCP', 'mcp'] as any
+            },
         },
         {
             name: 'page-user',
-            title: t('system.myAccount'),
+            get title() {
+                return t('system.myAccount')
+            },
             type: ActionTypeEnum.WEB,
             icon: SystemIcons.user,
-            matches: [t('system.myAccount'), 'user'] as any,
+            get matches() {
+                return [t('system.myAccount'), 'user'] as any
+            },
         },
         {
             name: 'about',
-            title: t('system.about'),
+            get title() {
+                return t('system.about')
+            },
             type: ActionTypeEnum.CODE,
             icon: SystemIcons.about,
-            matches: [t('system.about'), 'about'] as any,
+            get matches() {
+                return [t('system.about'), 'about'] as any
+            },
         },
         {
             name: 'screenshot',
-            title: t('system.screenshot'),
+            get title() {
+                return t('system.screenshot')
+            },
             type: ActionTypeEnum.CODE,
             icon: SystemIcons.screenshot,
-            matches: [t('system.screenshot'), 'screenshot', 'snapshot'] as any,
+            get matches() {
+                return [t('system.screenshot'), 'screenshot', 'snapshot'] as any
+            },
         },
         {
             name: 'colorPicker',
-            title: t('system.colorPicker'),
+            get title() {
+                return t('system.colorPicker')
+            },
             type: ActionTypeEnum.CODE,
             icon: SystemIcons.colorPicker,
-            matches: [t('system.colorPicker'), 'ColorPicker'] as any,
+            get matches() {
+                return [t('system.colorPicker'), 'ColorPicker'] as any
+            },
         },
         {
             name: 'screenRecord',
-            title: t('system.screenRecord'),
+            get title() {
+                return t('system.screenRecord')
+            },
             type: ActionTypeEnum.CODE,
             icon: SystemIcons.screenRecord,
-            matches: [t('system.screenRecord'), 'ScreenRecord'] as any,
+            get matches() {
+                return [t('system.screenRecord'), 'ScreenRecord'] as any
+            },
         },
         {
             name: 'guide',
-            title: t('nav.guide'),
+            get title() {
+                return t('nav.guide')
+            },
             type: ActionTypeEnum.CODE,
             icon: SystemIcons.guide,
-            matches: [t('nav.guide'), 'guide'] as any,
+            get matches() {
+                return [t('nav.guide'), 'guide'] as any
+            },
         },
         {
             name: 'lock',
-            title: t('system.lockScreen'),
+            get title() {
+                return t('system.lockScreen')
+            },
             type: ActionTypeEnum.CODE,
             icon: SystemIcons.lock,
-            matches: [t('system.lockScreen'), 'lock'] as any,
+            get matches() {
+                return [t('system.lockScreen'), 'lock'] as any
+            },
         },
         {
             name: 'ip',
-            title: t('system.lanIP'),
+            get title() {
+                return t('system.lanIP')
+            },
             type: ActionTypeEnum.CODE,
             icon: SystemIcons.ip,
-            matches: [t('system.lanIP')] as any,
+            get matches() {
+                return [t('system.lanIP')] as any
+            },
         },
     ],
 }

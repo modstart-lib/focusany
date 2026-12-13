@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { describePluginError } from '../../pluginMeta'
+import { t } from '../../../../lang'
 
 type InstallItem = {
     id: number
@@ -44,8 +45,8 @@ const upgradeCount = computed(() => items.value.filter((item) => item.action ===
 /** 覆盖升级的展示文案：版本相同说明是重新安装同一个包 */
 const upgradeLabel = (item: InstallItem) =>
     item.existingVersion && item.existingVersion !== item.version
-        ? `覆盖升级：v${item.existingVersion} → v${item.version}`
-        : `覆盖安装：v${item.version}（版本相同）`
+        ? t('plugin.upgradeFromTo', { from: item.existingVersion, to: item.version })
+        : t('plugin.overwriteSameVersion', { version: item.version })
 const percent = computed(() => (total.value ? Math.round((doneCount.value / total.value) * 100) : 0))
 const allInspected = computed(() => items.value.every((item) => item.status !== 'inspecting'))
 const canStart = computed(
@@ -112,7 +113,7 @@ const doInspectAll = async () => {
                         version: info.version,
                         existingVersion,
                         action: 'blocked',
-                        blockReason: '同名插件来自开发目录，不能直接用 ZIP 覆盖；请到开发目录里更新源码后点「刷新」',
+                        blockReason: t('plugin.blockedFromDevDir'),
                         status: 'pending',
                     })
                     return
@@ -205,18 +206,18 @@ const close = () => {
 }
 
 const statusText = (item: InstallItem) => {
-    if (item.action === 'blocked') return '跳过'
+    if (item.action === 'blocked') return t('plugin.statusSkipped')
     switch (item.status) {
         case 'inspecting':
-            return '检查中'
+            return t('plugin.statusInspecting')
         case 'pending':
-            return item.action === 'upgrade' ? '待升级' : '待安装'
+            return item.action === 'upgrade' ? t('plugin.statusPendingUpgrade') : t('plugin.statusPendingInstall')
         case 'running':
-            return item.action === 'upgrade' ? '正在覆盖升级' : '正在安装'
+            return item.action === 'upgrade' ? t('plugin.statusUpgrading') : t('plugin.statusInstalling')
         case 'success':
-            return item.action === 'upgrade' ? '升级完成' : '安装完成'
+            return item.action === 'upgrade' ? t('plugin.statusUpgraded') : t('plugin.statusInstalled')
         case 'failed':
-            return '失败'
+            return t('plugin.statusFailed')
         default:
             return ''
     }
@@ -244,19 +245,21 @@ defineExpose({ show, doStart, close, visible, stage, items })
     >
         <template #title>
             <div class="font-bold">
-                安装插件
+                {{ $t('plugin.installTitle') }}
                 <span class="text-xs font-normal text-gray-500 dark:text-gray-400 ml-2">
-                    {{ total }} 个包 · 已完成 {{ doneCount }}/{{ total }}
+                    {{ $t('plugin.packageProgress', { total, done: doneCount }) }}
                 </span>
             </div>
         </template>
         <div class="py-2">
             <a-progress :percent="percent / 100" :show-text="false" />
             <div class="mt-1 text-xs text-gray-500 dark:text-gray-400 flex items-center flex-wrap gap-3">
-                <span>总进度 {{ doneCount }}/{{ total }}（{{ percent }}%）</span>
-                <span v-if="successCount">成功 {{ successCount }}</span>
-                <span v-if="failedCount" class="text-red-500">失败 {{ failedCount }}</span>
-                <span v-if="upgradeCount">其中 {{ upgradeCount }} 个是覆盖安装 / 升级（数据保留）</span>
+                <span>{{ $t('plugin.overallProgress', { done: doneCount, total, percent }) }}</span>
+                <span v-if="successCount">{{ $t('plugin.successCount', { count: successCount }) }}</span>
+                <span v-if="failedCount" class="text-red-500">{{
+                    $t('plugin.failedCount', { count: failedCount })
+                }}</span>
+                <span v-if="upgradeCount">{{ $t('plugin.upgradeCountHint', { count: upgradeCount }) }}</span>
             </div>
 
             <div class="mt-3 max-h-96 overflow-y-auto">
@@ -269,21 +272,23 @@ defineExpose({ show, doStart, close, visible, stage, items })
                                     v{{ item.version }}
                                 </span>
                                 <a-tag v-if="item.action === 'upgrade'" color="orange">{{ upgradeLabel(item) }}</a-tag>
-                                <a-tag v-else-if="item.action === 'install'" color="arcoblue">新安装</a-tag>
+                                <a-tag v-else-if="item.action === 'install'" color="arcoblue">{{
+                                    $t('plugin.newInstall')
+                                }}</a-tag>
                             </div>
                             <div class="text-xs text-gray-500 dark:text-gray-400 truncate">{{ item.file }}</div>
                         </div>
                         <div class="flex items-center gap-2 flex-shrink-0">
                             <a-tag :color="statusColor(item)">{{ statusText(item) }}</a-tag>
                             <a-button v-if="item.status === 'failed' && !running" type="primary" @click="doRetry(item)">
-                                重试
+                                {{ $t('plugin.retry') }}
                             </a-button>
                         </div>
                     </div>
                     <div v-if="item.status === 'running'" class="mt-2">
                         <a-progress :percent="0.5" :show-text="false" status="normal" />
                         <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                            已用时 {{ (item.elapsed / 1000).toFixed(1) }} 秒，正在解压并写入插件目录…
+                            {{ $t('plugin.elapsedExtracting', { seconds: (item.elapsed / 1000).toFixed(1) }) }}
                         </div>
                     </div>
                     <div v-if="item.error" class="mt-1 text-xs text-red-500 break-all">{{ item.error }}</div>
@@ -293,25 +298,21 @@ defineExpose({ show, doStart, close, visible, stage, items })
                 </div>
             </div>
 
-            <a-alert
-                v-if="stage === 'done'"
-                class="mt-1"
-                :type="failedCount ? 'warning' : 'success'"
-                :show-icon="true"
-            >
+            <a-alert v-if="stage === 'done'" class="mt-1" :type="failedCount ? 'warning' : 'success'" :show-icon="true">
                 <div class="font-bold">
-                    安装结束：成功 {{ successCount }} 个<span v-if="failedCount">，失败 {{ failedCount }} 个</span>
-                    <span v-if="upgradeCount">，覆盖安装 / 升级 {{ upgradeCount }} 个</span>
+                    {{ $t('plugin.finishedSuccess', { count: successCount })
+                    }}<span v-if="failedCount">{{ $t('plugin.finishedFailed', { count: failedCount }) }}</span>
+                    <span v-if="upgradeCount">{{ $t('plugin.finishedUpgraded', { count: upgradeCount }) }}</span>
                 </div>
                 <div class="mt-1 text-xs">
-                    覆盖升级会先备份旧版本目录，失败时自动回滚；插件数据（设置、历史、索引）默认保留。
+                    {{ $t('plugin.upgradeHint') }}
                 </div>
             </a-alert>
         </div>
         <div class="flex justify-end gap-2 mt-4">
-            <a-button @click="doClose">{{ stage === 'done' ? '完成' : '取消' }}</a-button>
+            <a-button @click="doClose">{{ stage === 'done' ? $t('plugin.done') : $t('common.cancel') }}</a-button>
             <a-button v-if="canStart" type="primary" :loading="running" @click="doStart()">
-                开始安装（{{ total }} 个）
+                {{ $t('plugin.startInstall', { count: total }) }}
             </a-button>
         </div>
     </a-modal>

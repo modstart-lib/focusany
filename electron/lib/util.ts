@@ -534,6 +534,14 @@ export const MemoryCacheUtil = {
     forget(key: string) {
         delete this.pool[key]
     },
+    /** Remove every entry whose key starts with the prefix (used for language-scoped caches). */
+    forgetPrefix(prefix: string) {
+        for (const key of Object.keys(this.pool)) {
+            if (key.startsWith(prefix)) {
+                delete this.pool[key]
+            }
+        }
+    },
 }
 
 export const MemoryMapCacheUtil = {

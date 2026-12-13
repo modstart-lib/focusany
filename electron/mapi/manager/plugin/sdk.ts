@@ -559,7 +559,10 @@ export const PluginSdkCreate = (plugin: PluginRecord) => {
                             return await Promise.resolve(value.apply(obj, args))
                         } catch (error: any) {
                             // 运行时依赖与权限错误码是插件判断安装状态 / 提示用户所必需的，不能被吞掉
-                            if (typeof error?.code === 'string' && /^(Runtime|[\w.]*PermissionDenied)/.test(error.code)) {
+                            if (
+                                typeof error?.code === 'string' &&
+                                /^(Runtime|[\w.]*PermissionDenied)/.test(error.code)
+                            ) {
                                 throw error
                             }
                             PluginLog.error(plugin.name, `SDK-${prop.toString()}`, {

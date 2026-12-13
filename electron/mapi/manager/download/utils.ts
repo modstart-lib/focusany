@@ -1,4 +1,5 @@
 import { DownloadError, DownloadSource, DownloadSourceInput } from './types'
+import { t } from '../../../config/lang'
 import { channelNameOf } from './github-mirror'
 
 export const KB = 1024
@@ -21,13 +22,16 @@ export const normalizeSources = (input: DownloadSourceInput[]): DownloadSource[]
                 ? { url: item }
                 : { url: item?.url || '', headers: item?.headers, label: item?.label }
         if (!source.url || !/^https?:\/\//i.test(source.url)) {
-            throw new DownloadError('NoSource', `下载地址无效：${source.url || '(空)'}`)
+            throw new DownloadError(
+                'NoSource',
+                t('downloadError.invalidUrl', { url: source.url || t('downloadError.emptyUrl') }),
+            )
         }
         // 允许同一个 URL 重复出现（多源压测/同一镜像走多次）
         result.push(source)
     }
     if (!result.length) {
-        throw new DownloadError('NoSource', '没有可用的下载地址')
+        throw new DownloadError('NoSource', t('downloadError.noUrl'))
     }
     return result
 }
@@ -127,11 +131,15 @@ export class RequestGuard {
 
     /** 把任意异常转成带错误码的 DownloadError */
     error(e: unknown, url: string): DownloadError {
-        if (this.abortedByUser) return new DownloadError('Aborted', '下载已取消')
-        if (this.timedOut) return new DownloadError('Timeout', `下载超时（${this.timeoutMs}ms 无数据）：${url}`)
+        if (this.abortedByUser) return new DownloadError('Aborted', t('downloadError.cancelled'))
+        if (this.timedOut)
+            return new DownloadError('Timeout', t('downloadError.timeoutNoData', { ms: this.timeoutMs, url }))
         const raw = e instanceof Error ? e.message || e.name : String(e)
         const network = /terminated|socket|ECONNRESET|EPIPE|other side closed|fetch failed|UND_ERR/i.test(raw)
-        return new DownloadError('HttpError', network ? `连接中断（${raw}）：${url}` : `下载请求失败（${raw}）：${url}`)
+        return new DownloadError(
+            'HttpError',
+            network ? t('downloadError.connectionLost', { raw, url }) : t('downloadError.requestFailed', { raw, url }),
+        )
     }
 
     private abortNow(): void {

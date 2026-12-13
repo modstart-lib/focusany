@@ -1,4 +1,5 @@
 // @ts-ignore
+import { t } from '../../../config/lang'
 import { Model, Provider } from '../../../../src/module/Model/types'
 // @ts-ignore
 import { getProviderLogo, getProviderTitle, SystemProviders } from '../../../../src/module/Model/providers'
@@ -299,13 +300,13 @@ export const modelChat = async (
 
 /** 从 LLM 文本中提取 JSON：剥离 ```json 代码块与前后杂文，找首个 { 到最后一个 }。 */
 export function extractJSON(text: string): any {
-    if (!text || typeof text !== 'string') throw new Error('AI 返回内容为空')
+    if (!text || typeof text !== 'string') throw new Error(t('pluginError.aiEmpty'))
     let t = text.trim()
     const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/)
     if (fence) t = fence[1].trim()
     const s = t.indexOf('{')
     const e = t.lastIndexOf('}')
-    if (s < 0 || e <= s) throw new Error('返回内容中没有 JSON 对象')
+    if (s < 0 || e <= s) throw new Error(t('pluginError.noJsonObject'))
     return JSON.parse(t.slice(s, e + 1))
 }
 
@@ -334,7 +335,7 @@ export const modelChatJson = async (
         const json = extractJSON(content)
         return { code: 0, msg: 'ok', data: { json, message: content } }
     } catch (e) {
-        const msg = `AI 返回不是合法 JSON：${String((e as Error)?.message || e)}。输出可能被 max_tokens 截断——请调大 maxTokens 或简化要求/换更大上下文模型。`
+        const msg = t('pluginError.aiInvalidJson', { error: String((e as Error)?.message || e) })
         return { code: -1, msg, data: { message: content } }
     }
 }

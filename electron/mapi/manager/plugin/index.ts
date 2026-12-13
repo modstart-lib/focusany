@@ -10,6 +10,7 @@ import {
     PluginRecord,
     PluginType,
 } from '../../../../src/types/Manager'
+import { ConfigLang } from '../../../config/lang'
 import { Files } from '../../file/main'
 import { preloadDefault, preloadPluginDefault, rendererDistPath, rendererIsUrl } from '../../../lib/env-main'
 import { SystemEventBus } from '../../event/systemEventBus'
@@ -91,8 +92,8 @@ export const ManagerPlugin = {
         }
     },
     async clearCache() {
-        MemoryCacheUtil.forget('Plugins')
-        MemoryCacheUtil.forget('PluginActions')
+        MemoryCacheUtil.forgetPrefix('Plugins')
+        MemoryCacheUtil.forgetPrefix('PluginActions')
     },
     async getInfo(plugin: PluginRecord) {
         // nodeIntegration
@@ -273,7 +274,10 @@ export const ManagerPlugin = {
             fullName: `${plugin.name}/${action.name}`,
             pluginName: plugin.name,
             name: action.name,
-            title: action.title || plugin.title,
+            // Getter so titles of built-in plugins follow the current language.
+            get title() {
+                return action.title || plugin.title
+            },
             icon: action.icon || plugin.logo,
             trackHistory: action.trackHistory,
             type: action.type || ActionTypeEnum.WEB,
@@ -703,38 +707,41 @@ export const ManagerPlugin = {
     },
     async isPluginInstalling(name: string) {},
     async list(): Promise<PluginRecord[]> {
-        const plugins = await MemoryCacheUtil.remember<PluginRecord[]>('Plugins', async () => {
-            // await this.install(`${process.cwd()}/plugin-examples/plugin-example`, 'system')
-            let plugins: PluginRecord[] = []
-            const pluginInfos = await KVDBMain.allDocs(CommonConfig.dbSystem, `${CommonConfig.dbPluginIdPrefix}/`)
-            for (const pi of pluginInfos) {
-                const info: PluginInfo = pi as any
-                if (!info.name || !info.version || !info.type || !info.config) {
-                    await KVDBMain.remove(CommonConfig.dbSystem, pi)
-                    continue
-                }
-                let configJson = null
-                if (info.type === PluginType.DIR) {
-                    configJson = await this._readPluginInfo(info.root)
-                    info.config = configJson
-                    if (!info.config) {
-                        // 本地插件可能已经被删除
+        const plugins = await MemoryCacheUtil.remember<PluginRecord[]>(
+            `Plugins.${ConfigLang.getLocale()}`,
+            async () => {
+                // await this.install(`${process.cwd()}/plugin-examples/plugin-example`, 'system')
+                let plugins: PluginRecord[] = []
+                const pluginInfos = await KVDBMain.allDocs(CommonConfig.dbSystem, `${CommonConfig.dbPluginIdPrefix}/`)
+                for (const pi of pluginInfos) {
+                    const info: PluginInfo = pi as any
+                    if (!info.name || !info.version || !info.type || !info.config) {
                         await KVDBMain.remove(CommonConfig.dbSystem, pi)
                         continue
                     }
+                    let configJson = null
+                    if (info.type === PluginType.DIR) {
+                        configJson = await this._readPluginInfo(info.root)
+                        info.config = configJson
+                        if (!info.config) {
+                            // 本地插件可能已经被删除
+                            await KVDBMain.remove(CommonConfig.dbSystem, pi)
+                            continue
+                        }
+                    }
+                    const record = await this.initIfNeed(info.config, {
+                        type: info.type,
+                        root: info.root,
+                        configJson,
+                    })
+                    record.installedAt = info.installedAt || (await this._installedAtFallback(info.root))
+                    record.sourceFile = info.sourceFile || null
+                    plugins.push(record)
                 }
-                const record = await this.initIfNeed(info.config, {
-                    type: info.type,
-                    root: info.root,
-                    configJson,
-                })
-                record.installedAt = info.installedAt || (await this._installedAtFallback(info.root))
-                record.sourceFile = info.sourceFile || null
-                plugins.push(record)
-            }
-            // console.log('plugins', JSON.stringify(plugins))
-            return plugins
-        })
+                // console.log('plugins', JSON.stringify(plugins))
+                return plugins
+            },
+        )
         // 有开发选项并且是开发环境的插件，每次都重新读取 config
         for (let pIndex = 0; pIndex < plugins.length; pIndex++) {
             const p = plugins[pIndex]
@@ -788,7 +795,7 @@ export const ManagerPlugin = {
         return null
     },
     async listAction() {
-        return await MemoryCacheUtil.remember<ActionRecord[]>('PluginActions', async () => {
+        return await MemoryCacheUtil.remember<ActionRecord[]>(`PluginActions.${ConfigLang.getLocale()}`, async () => {
             let actions: ActionRecord[] = []
             const plugins = await this.list()
             for (const p of plugins) {

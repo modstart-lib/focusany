@@ -36,7 +36,7 @@ const defaultNodeFields = (type: WorkflowNodeRecord['type']) => {
         },
         js: {
             inputFields: [],
-            outputFields: [{ name: 'Result', title: '执行结果', type: 'text' }],
+            outputFields: [{ name: 'Result', title: t('workflow.fieldResult'), type: 'text' }],
         },
         condition: {
             inputFields: [],
@@ -44,9 +44,12 @@ const defaultNodeFields = (type: WorkflowNodeRecord['type']) => {
         },
         llm: {
             inputFields: [],
-            outputFields: [{ name: 'Content', title: '回复内容', type: 'text' }],
+            outputFields: [{ name: 'Content', title: t('workflow.fieldContent'), type: 'text' }],
         },
-        plugin: { inputFields: [], outputFields: [{ name: 'Result', title: '调用结果', type: 'any' }] },
+        plugin: {
+            inputFields: [],
+            outputFields: [{ name: 'Result', title: t('workflow.fieldCallResult'), type: 'any' }],
+        },
     }
     return {
         inputFields: map[type].inputFields.map((field) => ({ ...field })),

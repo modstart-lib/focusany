@@ -1,4 +1,5 @@
 import fs from 'fs'
+import { t } from '../../../config/lang'
 import path from 'path'
 import zlib from 'zlib'
 import { spawnSync, execFileSync } from 'child_process'
@@ -9,22 +10,22 @@ import { mkdirp } from './store'
 /** 归档内相对路径 → 安装目录内的绝对路径，拒绝逃逸写法 */
 const safeJoin = (root: string, name: string): string => {
     if (!name) {
-        throw new RuntimeError('RuntimeBadArchive', '归档里出现空路径', 'unsafe-archive')
+        throw new RuntimeError('RuntimeBadArchive', t('runtimeError.emptyPath'), 'unsafe-archive')
     }
     if (name.includes('\0') || name.includes('\\')) {
-        throw new RuntimeError('RuntimeBadArchive', `归档路径非法：${name}`, 'unsafe-archive')
+        throw new RuntimeError('RuntimeBadArchive', t('runtimeError.illegalPath', { name }), 'unsafe-archive')
     }
     if (name.startsWith('/') || /^[a-zA-Z]:/.test(name)) {
-        throw new RuntimeError('RuntimeBadArchive', `归档里出现绝对路径：${name}`, 'unsafe-archive')
+        throw new RuntimeError('RuntimeBadArchive', t('runtimeError.absolutePath', { name }), 'unsafe-archive')
     }
     const parts = name.split('/').filter((item) => item !== '' && item !== '.')
     if (parts.includes('..')) {
-        throw new RuntimeError('RuntimeBadArchive', `归档路径越界：${name}`, 'unsafe-archive')
+        throw new RuntimeError('RuntimeBadArchive', t('runtimeError.pathEscape', { name }), 'unsafe-archive')
     }
     const full = path.join(root, ...parts)
     const rel = path.relative(root, full)
     if (rel.startsWith('..') || path.isAbsolute(rel)) {
-        throw new RuntimeError('RuntimeBadArchive', `归档路径越界：${name}`, 'unsafe-archive')
+        throw new RuntimeError('RuntimeBadArchive', t('runtimeError.pathEscape', { name }), 'unsafe-archive')
     }
     return full
 }
@@ -126,13 +127,21 @@ const extractTarGz = async (archiveFile: string, destDir: string, strip: number)
         if (type === '2') {
             // 只接受相对链接，且解析后必须仍在安装目录内
             if (!link || link.startsWith('/') || /^[a-zA-Z]:/.test(link) || link.includes('\0')) {
-                throw new RuntimeError('RuntimeBadArchive', `归档里出现非法符号链接：${name}`, 'unsafe-archive')
+                throw new RuntimeError(
+                    'RuntimeBadArchive',
+                    t('runtimeError.illegalSymlink', { name }),
+                    'unsafe-archive',
+                )
             }
             mkdirp(path.dirname(full))
             const resolved = path.resolve(path.dirname(full), link)
             const rel = path.relative(destDir, resolved)
             if (rel.startsWith('..') || path.isAbsolute(rel)) {
-                throw new RuntimeError('RuntimeBadArchive', `符号链接越界：${name} -> ${link}`, 'unsafe-archive')
+                throw new RuntimeError(
+                    'RuntimeBadArchive',
+                    t('runtimeError.symlinkEscape', { link: name, target: link }),
+                    'unsafe-archive',
+                )
             }
             try {
                 fs.symlinkSync(link, full)
@@ -150,7 +159,11 @@ const extractTarGz = async (archiveFile: string, destDir: string, strip: number)
     try {
         data = zlib.gunzipSync(compressed)
     } catch (e: any) {
-        throw new RuntimeError('RuntimeBadArchive', `压缩包解压失败（${e?.message || e}）`, 'extract')
+        throw new RuntimeError(
+            'RuntimeBadArchive',
+            t('runtimeError.extractFailed', { error: e?.message || e }),
+            'extract',
+        )
     }
 
     let offset = 0
@@ -194,11 +207,7 @@ const unzipTool = (): { tool: string; args: (zip: string, dir: string) => string
 const extractZip = async (archiveFile: string, destDir: string, strip: number): Promise<void> => {
     const found = unzipTool()
     if (!found) {
-        throw new RuntimeError(
-            'RuntimeInstallFailed',
-            '当前系统找不到解压工具（unzip 或 bsdtar），无法解压 zip 包',
-            'no-unzip',
-        )
+        throw new RuntimeError('RuntimeInstallFailed', t('runtimeError.noUnzipTool'), 'no-unzip')
     }
     mkdirp(destDir)
     const tmp = path.join(path.dirname(archiveFile), `_zip_${Date.now()}`)
@@ -236,7 +245,7 @@ const extractZip = async (archiveFile: string, destDir: string, strip: number): 
 const extractGz = async (archiveFile: string, destDir: string, target: string, strip: number): Promise<void> => {
     const rel = stripName(target, strip)
     if (!rel) {
-        throw new RuntimeError('RuntimeBadArchive', 'gz 归档缺少目标文件路径', 'unsafe-archive')
+        throw new RuntimeError('RuntimeBadArchive', t('runtimeError.gzMissingTarget'), 'unsafe-archive')
     }
     const full = safeJoin(destDir, rel)
     mkdirp(path.dirname(full))
@@ -246,7 +255,9 @@ const extractGz = async (archiveFile: string, destDir: string, target: string, s
         const sink = fs.createWriteStream(full, { mode: 0o755 })
         source.on('error', reject)
         gunzip.on('error', (e) =>
-            reject(new RuntimeError('RuntimeBadArchive', `压缩包解压失败（${e.message}）`, 'extract')),
+            reject(
+                new RuntimeError('RuntimeBadArchive', t('runtimeError.extractFailed', { error: e.message }), 'extract'),
+            ),
         )
         sink.on('error', reject)
         sink.on('finish', () => resolve())
@@ -260,12 +271,16 @@ export const extractArchive = async (archiveFile: string, spec: RuntimeArchive, 
     mkdirp(destDir)
     const strip = spec.strip || 0
     if (!fs.existsSync(archiveFile)) {
-        throw new RuntimeError('RuntimeInstallFailed', `下载文件不存在：${archiveFile}`, 'missing-archive')
+        throw new RuntimeError(
+            'RuntimeInstallFailed',
+            t('runtimeError.archiveMissing', { file: archiveFile }),
+            'missing-archive',
+        )
     }
     switch (spec.type) {
         case 'gz':
             if (!spec.target) {
-                throw new RuntimeError('RuntimeBadArchive', 'gz 产物缺少 target 字段', 'bad-registry')
+                throw new RuntimeError('RuntimeBadArchive', t('runtimeError.gzNoTargetField'), 'bad-registry')
             }
             return extractGz(archiveFile, destDir, spec.target, strip)
         case 'tar.gz':
@@ -273,6 +288,10 @@ export const extractArchive = async (archiveFile: string, spec: RuntimeArchive, 
         case 'zip':
             return extractZip(archiveFile, destDir, strip)
         default:
-            throw new RuntimeError('RuntimeBadArchive', `不支持的归档类型：${(spec as any).type}`, 'bad-registry')
+            throw new RuntimeError(
+                'RuntimeBadArchive',
+                t('runtimeError.unsupportedArchive', { type: (spec as any).type }),
+                'bad-registry',
+            )
     }
 }

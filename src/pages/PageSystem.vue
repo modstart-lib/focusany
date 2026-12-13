@@ -87,11 +87,11 @@ onUnmounted(() => {
 
 <template>
     <div class="flex h-dvh border-t border-default">
-        <div class="w-48 flex-shrink-0 border-r border-solid border-default h-full p-3 overflow-y-auto select-none">
+        <div class="w-56 flex-shrink-0 border-r border-solid border-default h-full p-3 overflow-y-auto select-none">
             <div class="text-gray-600 dark:text-gray-300 pb-4 px-4 py-4">{{ $t('system.preferences') }}</div>
             <div>
                 <div
-                    class="flex items-center leading-10 py-1 px-1 rounded-lg cursor-pointer"
+                    class="flex items-center whitespace-nowrap leading-10 py-1 px-1 rounded-lg cursor-pointer"
                     @click="tab = 'setting'"
                     :class="
                         tab === 'setting'
@@ -99,11 +99,14 @@ onUnmounted(() => {
                             : 'hover:bg-gray-100 dark:hover:bg-gray-600'
                     "
                 >
-                    <img class="w-6 h-6 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.pluginSystem" />
+                    <img
+                        class="w-6 h-6 flex-shrink-0 object-contain mr-2 ml-2 dark:invert"
+                        :src="SystemIcons.pluginSystem"
+                    />
                     {{ $t('system.functionSettings') }}
                 </div>
                 <div
-                    class="flex items-center leading-10 py-1 px-1 rounded-lg cursor-pointer"
+                    class="flex items-center whitespace-nowrap leading-10 py-1 px-1 rounded-lg cursor-pointer"
                     @click="tab = 'plugin'"
                     :class="
                         tab === 'plugin'
@@ -111,11 +114,11 @@ onUnmounted(() => {
                             : 'hover:bg-gray-100 dark:hover:bg-gray-600'
                     "
                 >
-                    <img class="w-6 h-6 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.plugin" />
-                    已安装插件
+                    <img class="w-6 h-6 flex-shrink-0 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.plugin" />
+                    {{ $t('plugin.installedPlugins') }}
                 </div>
                 <div
-                    class="flex items-center leading-10 py-1 px-1 rounded-lg cursor-pointer"
+                    class="flex items-center whitespace-nowrap leading-10 py-1 px-1 rounded-lg cursor-pointer"
                     @click="tab = 'runtime'"
                     :class="
                         tab === 'runtime'
@@ -123,11 +126,14 @@ onUnmounted(() => {
                             : 'hover:bg-gray-100 dark:hover:bg-gray-600'
                     "
                 >
-                    <img class="w-6 h-6 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.runtime" />
+                    <img
+                        class="w-6 h-6 flex-shrink-0 object-contain mr-2 ml-2 dark:invert"
+                        :src="SystemIcons.runtime"
+                    />
                     {{ $t('system.runtime') }}
                 </div>
                 <div
-                    class="flex items-center leading-10 py-1 px-1 rounded-lg cursor-pointer"
+                    class="flex items-center whitespace-nowrap leading-10 py-1 px-1 rounded-lg cursor-pointer"
                     @click="tab = 'action'"
                     :class="
                         tab === 'action'
@@ -135,11 +141,14 @@ onUnmounted(() => {
                             : 'hover:bg-gray-100 dark:hover:bg-gray-600'
                     "
                 >
-                    <img class="w-6 h-6 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.command" />
+                    <img
+                        class="w-6 h-6 flex-shrink-0 object-contain mr-2 ml-2 dark:invert"
+                        :src="SystemIcons.command"
+                    />
                     {{ $t('system.actionManagement') }}
                 </div>
                 <div
-                    class="flex items-center leading-10 py-1 px-1 rounded-lg cursor-pointer"
+                    class="flex items-center whitespace-nowrap leading-10 py-1 px-1 rounded-lg cursor-pointer"
                     @click="tab = 'file'"
                     :class="
                         tab === 'file'
@@ -147,11 +156,11 @@ onUnmounted(() => {
                             : 'hover:bg-gray-100 dark:hover:bg-gray-600'
                     "
                 >
-                    <img class="w-6 h-6 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.folder" />
+                    <img class="w-6 h-6 flex-shrink-0 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.folder" />
                     {{ $t('system.fileLaunch') }}
                 </div>
                 <div
-                    class="flex items-center leading-10 py-1 px-1 rounded-lg cursor-pointer"
+                    class="flex items-center whitespace-nowrap leading-10 py-1 px-1 rounded-lg cursor-pointer"
                     @click="tab = 'launch'"
                     :class="
                         tab === 'launch'
@@ -159,11 +168,14 @@ onUnmounted(() => {
                             : 'hover:bg-gray-100 dark:hover:bg-gray-600'
                     "
                 >
-                    <img class="w-6 h-6 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.thunder" />
+                    <img
+                        class="w-6 h-6 flex-shrink-0 object-contain mr-2 ml-2 dark:invert"
+                        :src="SystemIcons.thunder"
+                    />
                     {{ $t('system.hotkeys') }}
                 </div>
                 <div
-                    class="flex items-center leading-10 py-1 px-1 rounded-lg cursor-pointer"
+                    class="flex items-center whitespace-nowrap leading-10 py-1 px-1 rounded-lg cursor-pointer"
                     @click="tab = 'model'"
                     :class="
                         tab === 'model'
@@ -171,18 +183,21 @@ onUnmounted(() => {
                             : 'hover:bg-gray-100 dark:hover:bg-gray-600'
                     "
                 >
-                    <img class="w-6 h-6 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.model" />
+                    <img class="w-6 h-6 flex-shrink-0 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.model" />
                     {{ $t('system.aiModel') }}
                 </div>
                 <div
                     class="flex items-center leading-10 py-1 px-1 rounded-lg cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-600"
                     @click="doOpenWorkflow"
                 >
-                    <img class="w-6 h-6 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.pluginWorkflow" />
+                    <img
+                        class="w-6 h-6 flex-shrink-0 object-contain mr-2 ml-2 dark:invert"
+                        :src="SystemIcons.pluginWorkflow"
+                    />
                     {{ $t('workflow.workflow') }}
                 </div>
                 <div
-                    class="flex items-center leading-10 py-1 px-1 rounded-lg cursor-pointer"
+                    class="flex items-center whitespace-nowrap leading-10 py-1 px-1 rounded-lg cursor-pointer"
                     @click="tab = 'mcp'"
                     :class="
                         tab === 'mcp'
@@ -190,13 +205,13 @@ onUnmounted(() => {
                             : 'hover:bg-gray-100 dark:hover:bg-gray-600'
                     "
                 >
-                    <img class="w-6 h-6 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.mcp" />
+                    <img class="w-6 h-6 flex-shrink-0 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.mcp" />
                     MCP
                 </div>
                 <div class="text-gray-600 dark:text-gray-300 pb-4 px-4 py-4">{{ $t('system.personalCenter') }}</div>
                 <div>
                     <div
-                        class="flex items-center leading-10 py-1 px-1 rounded-lg cursor-pointer"
+                        class="flex items-center whitespace-nowrap leading-10 py-1 px-1 rounded-lg cursor-pointer"
                         @click="tab = 'user'"
                         :class="
                             tab === 'user'
@@ -204,11 +219,14 @@ onUnmounted(() => {
                                 : 'hover:bg-gray-100 dark:hover:bg-gray-600'
                         "
                     >
-                        <img class="w-6 h-6 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.user" />
+                        <img
+                            class="w-6 h-6 flex-shrink-0 object-contain mr-2 ml-2 dark:invert"
+                            :src="SystemIcons.user"
+                        />
                         {{ $t('system.myAccount') }}
                     </div>
                     <div
-                        class="flex items-center leading-10 py-1 px-1 rounded-lg cursor-pointer"
+                        class="flex items-center whitespace-nowrap leading-10 py-1 px-1 rounded-lg cursor-pointer"
                         @click="tab = 'data'"
                         :class="
                             tab === 'data'
@@ -216,7 +234,10 @@ onUnmounted(() => {
                                 : 'hover:bg-gray-100 dark:hover:bg-gray-600'
                         "
                     >
-                        <img class="w-6 h-6 object-contain mr-2 ml-2 dark:invert" :src="SystemIcons.database" />
+                        <img
+                            class="w-6 h-6 flex-shrink-0 object-contain mr-2 ml-2 dark:invert"
+                            :src="SystemIcons.database"
+                        />
                         {{ $t('system.dataCenter') }}
                     </div>
                 </div>

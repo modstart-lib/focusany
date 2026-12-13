@@ -1,4 +1,5 @@
 import electronRemote from '@electron/remote'
+import { t } from '../config/lang'
 import { ipcRenderer, shell, webUtils } from 'electron'
 import fs from 'fs'
 import os from 'os'
@@ -95,7 +96,10 @@ const normalizeIpcError = (e: any): Error => {
         .replace(/^(?:Error|TypeError|RangeError|SyntaxError|ReferenceError):\s*/, '')
     const match = message.match(/^([A-Za-z][A-Za-z0-9_.]{2,}):/)
     const nameCode =
-        e && typeof e.name === 'string' && !STOCK_ERROR_NAMES.includes(e.name) && /^[A-Za-z][A-Za-z0-9_.]{2,}$/.test(e.name)
+        e &&
+        typeof e.name === 'string' &&
+        !STOCK_ERROR_NAMES.includes(e.name) &&
+        /^[A-Za-z][A-Za-z0-9_.]{2,}$/.test(e.name)
             ? e.name
             : null
     const error: any = e instanceof Error ? e : new Error(message)
@@ -552,7 +556,10 @@ export const FocusAny = {
                     return
                 }
                 const error: any = new Error(
-                    `BackendTimeout: 后端事件「${event}」超过 ${Math.round(timeout / 1000)} 秒未返回`,
+                    `BackendTimeout: ${t('pluginError.backendTimeout', {
+                        event,
+                        seconds: Math.round(timeout / 1000),
+                    })}`,
                 )
                 error.code = 'BackendTimeout'
                 reject(error)

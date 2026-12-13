@@ -27,6 +27,8 @@ const load = () => {
 
 const loadIfNeed = () => {
     if (data === null) {
+        // AppEnv.dataRoot is assigned late during startup; keep data null so a later call loads it.
+        if (!AppEnv.dataRoot) return
         load()
     }
 }
@@ -52,6 +54,13 @@ const get = async (key: string, defaultValue: any = null) => {
         save()
     }
     return data[key]
+}
+
+/** Synchronous read for callers that cannot await (e.g. main-process t()). */
+const getSync = (key: string, defaultValue: any = null) => {
+    loadIfNeed()
+    if (!data) return defaultValue
+    return key in data ? data[key] : defaultValue
 }
 
 const set = async (key: string, value: any) => {
@@ -104,6 +113,7 @@ ipcMain.handle('config:setEnv', async (_, key: string, value: any) => {
 export const ConfigMain = {
     all,
     get,
+    getSync,
     set,
     allEnv,
     getEnv,

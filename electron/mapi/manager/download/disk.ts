@@ -1,4 +1,5 @@
 import fs from 'fs'
+import { t } from '../../../config/lang'
 import path from 'path'
 import { DownloadError } from './types'
 import { formatBytes } from './utils'
@@ -32,7 +33,7 @@ export const assertDiskSpace = async (destDir: string, needBytes: number, provid
     if (available < need) {
         throw new DownloadError(
             'DiskFull',
-            `磁盘空间不足：需要约 ${formatBytes(need)}，当前可用 ${formatBytes(available)}`,
+            t('downloadError.diskSpace', { need: formatBytes(need), available: formatBytes(available) }),
         )
     }
 }

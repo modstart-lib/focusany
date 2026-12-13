@@ -1,4 +1,5 @@
 import fs from 'fs'
+import { t } from '../../../config/lang'
 import path from 'path'
 import crypto from 'crypto'
 import { execFile } from 'child_process'
@@ -59,12 +60,15 @@ export const getProgress = (name: string, version?: string): RuntimeProgress | n
 export const resolveVersionToInstall = (name: string, range = '*', platformKey = runtimePlatformKey()): string => {
     const def = getRuntimeDefinition(name)
     if (!def) {
-        throw new RuntimeError('RuntimeUnknown', `未登记的运行环境：${name}`)
+        throw new RuntimeError('RuntimeUnknown', t('runtimeError.unknownRuntime', { name }))
     }
     if (rangeHintEmpty(range)) {
         const versions = registryVersions(name, platformKey)
         if (!versions.length) {
-            throw new RuntimeError('RuntimePlatformUnsupported', `${def.title} 没有适配当前平台的版本`)
+            throw new RuntimeError(
+                'RuntimePlatformUnsupported',
+                t('runtimeError.noPlatformVersion', { title: def.title }),
+            )
         }
         return versions[0]
     }
@@ -72,7 +76,7 @@ export const resolveVersionToInstall = (name: string, range = '*', platformKey =
     if (!picked) {
         throw new RuntimeError(
             'RuntimeVersionUnavailable',
-            `${def.title} 没有满足版本范围「${range}」的可安装版本`,
+            t('runtimeError.noMatchingVersion', { title: def.title, range }),
             'no-version',
         )
     }
@@ -134,7 +138,7 @@ export const checkDiskSpace = async (
         if (free < needed) {
             throw new RuntimeError(
                 'RuntimeDiskFull',
-                `磁盘空间不足：需要约 ${mb(needed)} MB，可用 ${mb(free)} MB`,
+                t('runtimeError.diskNeed', { need: mb(needed), free: mb(free) }),
                 'disk-full',
             )
         }
@@ -149,7 +153,11 @@ const runVerify = (binPath: string, args: string[], timeout = 30_000): Promise<s
         execFile(binPath, args, { timeout, windowsHide: true }, (error, stdout, stderr) => {
             if (error) {
                 reject(
-                    new RuntimeError('RuntimeInstallFailed', `可执行文件校验失败（${error.message}）`, 'verify-failed'),
+                    new RuntimeError(
+                        'RuntimeInstallFailed',
+                        t('runtimeError.verifyFailed', { error: error.message }),
+                        'verify-failed',
+                    ),
                 )
                 return
             }
@@ -173,7 +181,7 @@ const commitStaging = (stagedRoot: string, targetDir: string) => {
         } catch (e: any) {
             throw new RuntimeError(
                 'RuntimeLocked',
-                `旧版本目录无法替换（可能被占用），请先停止正在使用该运行环境的任务（${e?.code || e?.message}）`,
+                t('runtimeError.dirLocked', { error: e?.code || e?.message }),
                 'locked',
             )
         }
@@ -186,7 +194,11 @@ const commitStaging = (stagedRoot: string, targetDir: string) => {
                 fs.renameSync(trash, targetDir)
             } catch {}
         }
-        throw new RuntimeError('RuntimeInstallFailed', `安装目录落盘失败（${e?.message || e}）`, 'commit')
+        throw new RuntimeError(
+            'RuntimeInstallFailed',
+            t('runtimeError.commitFailed', { error: e?.message || e }),
+            'commit',
+        )
     }
     if (trash) rmrf(trash)
 }
@@ -197,7 +209,7 @@ export const installRuntime = async (request: InstallRequest): Promise<RuntimeIn
     const { name, force } = request
     const def = getRuntimeDefinition(name)
     if (!def) {
-        throw new RuntimeError('RuntimeUnknown', `未登记的运行环境：${name}`)
+        throw new RuntimeError('RuntimeUnknown', t('runtimeError.unknownRuntime', { name }))
     }
     const os = runtimeOs()
     const arch = runtimeArch()
@@ -205,13 +217,17 @@ export const installRuntime = async (request: InstallRequest): Promise<RuntimeIn
     const version = request.version || resolveVersionToInstall(name, request.range, platformKey)
     const entry = def.versions[version]
     if (!entry) {
-        throw new RuntimeError('RuntimeVersionUnavailable', `${def.title} 没有版本 ${version}`, 'no-version')
+        throw new RuntimeError(
+            'RuntimeVersionUnavailable',
+            t('runtimeError.noVersion', { title: def.title, version }),
+            'no-version',
+        )
     }
     const artifact = entry.platforms[platformKey]
     if (!artifact) {
         throw new RuntimeError(
             'RuntimePlatformUnsupported',
-            `${def.title} ${version} 不支持当前平台（${platformKey}）`,
+            t('runtimeError.platformUnsupported', { title: def.title, version, platform: platformKey }),
             'platform',
         )
     }
@@ -352,7 +368,7 @@ export const installRuntime = async (request: InstallRequest): Promise<RuntimeIn
             if (!fs.existsSync(binPath)) {
                 throw new RuntimeError(
                     'RuntimeInstallFailed',
-                    `安装包里找不到 ${binName}（${rel}），产物可能已损坏`,
+                    t('runtimeError.missingBin', { bin: binName, rel }),
                     'missing-bin',
                 )
             }
@@ -363,7 +379,7 @@ export const installRuntime = async (request: InstallRequest): Promise<RuntimeIn
             if (!rel) {
                 throw new RuntimeError(
                     'RuntimeInstallFailed',
-                    `清单缺少校验命令需要的 ${def.verify.bin}`,
+                    t('runtimeError.missingVerifyBin', { bin: def.verify.bin }),
                     'bad-registry',
                 )
             }
@@ -374,7 +390,7 @@ export const installRuntime = async (request: InstallRequest): Promise<RuntimeIn
             if (reported && expected && (expected[0] !== Number(reported[1]) || expected[1] !== Number(reported[2]))) {
                 throw new RuntimeError(
                     'RuntimeInstallFailed',
-                    `${def.title} 产物版本与清单不一致（清单 ${version}，实际 ${reported[0]}）`,
+                    t('runtimeError.versionMismatch', { title: def.title, expected: version, actual: reported[0] }),
                     'version-mismatch',
                 )
             }

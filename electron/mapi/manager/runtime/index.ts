@@ -1,6 +1,7 @@
 import { RuntimeError } from './errors'
+import { t } from '../../../config/lang'
 import { askConsent } from './consent'
-import { getRuntimeDefinition, registryVersions } from './registry'
+import { getRuntimeDefinition, registryVersions, runtimeNames } from './registry'
 import { activeGithubMirrors } from '../download/github-mirror'
 import { getProgress, installedInfo, installRuntime, resolveVersionToInstall } from './installer'
 import { runtimePlatformKey } from './platform'
@@ -42,7 +43,7 @@ export const listRuntimes = (): RuntimeListEntry[] =>
 /** 获取已安装运行时；未安装返回 null（绝不触发安装） */
 export const getRuntime = (name: string, option: RuntimeGetOption = {}): RuntimeInfo | null => {
     if (!getRuntimeDefinition(name)) {
-        throw new RuntimeError('RuntimeUnknown', `未登记的运行环境：${name}`)
+        throw new RuntimeError('RuntimeUnknown', t('runtimeError.unknownRuntime', { name }))
     }
     if (option.version) {
         return installedInfo(name, `=${option.version}`)
@@ -54,7 +55,7 @@ export const getRuntime = (name: string, option: RuntimeGetOption = {}): Runtime
 export const ensureRuntime = async (name: string, option: RuntimeEnsureOption = {}): Promise<RuntimeInfo> => {
     const def = getRuntimeDefinition(name)
     if (!def) {
-        throw new RuntimeError('RuntimeUnknown', `未登记的运行环境：${name}`)
+        throw new RuntimeError('RuntimeUnknown', t('runtimeError.unknownRuntime', { name }))
     }
     const range = option.version ? `=${option.version}` : option.range || '*'
     const installed = installedInfo(name, range)
@@ -67,7 +68,7 @@ export const ensureRuntime = async (name: string, option: RuntimeEnsureOption = 
     if (!artifact) {
         throw new RuntimeError(
             'RuntimePlatformUnsupported',
-            `${def.title} ${version} 不支持当前平台（${platformKey}）`,
+            t('runtimeError.platformUnsupported', { title: def.title, version, platform: platformKey }),
             'platform',
         )
     }
@@ -86,7 +87,7 @@ export const ensureRuntime = async (name: string, option: RuntimeEnsureOption = 
             versionRange: range,
         })
         if (!result.approved) {
-            throw new RuntimeError('RuntimeDenied', `用户取消安装 ${def.title}`, 'cancelled')
+            throw new RuntimeError('RuntimeDenied', t('runtimeError.userCancelled', { title: def.title }), 'cancelled')
         }
         if (result.remember) {
             writeConsent(owner, name, version, true)
@@ -110,7 +111,7 @@ export const installRuntimeByCommand = async (spec: string, option: { force?: bo
     const { name, version } = parseRuntimeSpec(spec)
     const def = getRuntimeDefinition(name)
     if (!def) {
-        throw new RuntimeError('RuntimeUnknown', `未登记的运行环境：${name}`, 'unknown')
+        throw new RuntimeError('RuntimeUnknown', t('runtimeError.unknownRuntime', { name }), 'unknown')
     }
     let target = version
     if (target) {
@@ -126,7 +127,11 @@ export const installRuntimeByCommand = async (spec: string, option: { force?: bo
             if (!candidates.length) {
                 throw new RuntimeError(
                     'RuntimeVersionUnavailable',
-                    `${def.title} 没有版本 ${target}（可用：${registryVersions(name, platformKey).join(', ')}）`,
+                    t('runtimeError.noVersionAvailable', {
+                        title: def.title,
+                        target,
+                        versions: registryVersions(name, platformKey).join(', '),
+                    }),
                     'no-version',
                 )
             }
@@ -144,7 +149,7 @@ export const installRuntimeByCommand = async (spec: string, option: { force?: bo
 export const removeRuntime = (spec: string): string[] => {
     const { name, version } = parseRuntimeSpec(spec)
     if (!getRuntimeDefinition(name) && !listInstalled(name).length) {
-        throw new RuntimeError('RuntimeUnknown', `未登记的运行环境：${name}`, 'unknown')
+        throw new RuntimeError('RuntimeUnknown', t('runtimeError.unknownRuntime', { name }), 'unknown')
     }
     return removeInstalled(name, version)
 }
@@ -157,11 +162,14 @@ export const parseRuntimeSpec = (spec: string): { name: string; version?: string
     return { name: text.slice(0, at), version: text.slice(at + 1) || undefined }
 }
 
+/** 清单里登记的全部运行环境（含当前平台可用版本与本机已装版本），供管理页枚举 */
+export const registryRuntimes = () => runtimeNames().map((name) => infoRuntime(name))
+
 /** CLI info：清单 + 已安装情况（含当前平台实际会尝试的下载地址与生效通道） */
 export const infoRuntime = (name: string) => {
     const def = getRuntimeDefinition(name)
     if (!def) {
-        throw new RuntimeError('RuntimeUnknown', `未登记的运行环境：${name}`, 'unknown')
+        throw new RuntimeError('RuntimeUnknown', t('runtimeError.unknownRuntime', { name }), 'unknown')
     }
     const platformKey = runtimePlatformKey()
     return {

@@ -2,6 +2,7 @@
  * 运行时依赖的稳定错误码。message 形如 `RuntimeNotInstalled: 需要先安装 FFmpeg`，
  * 插件可用 message.startsWith(code) 判断。
  */
+import { t } from '../../../config/lang'
 export type RuntimeErrorCode =
     | 'RuntimeNotDeclared'
     | 'RuntimeNotInstalled'
@@ -45,22 +46,18 @@ export const mapDownloadError = (e: any): RuntimeError => {
     const raw = e?.message || String(e)
     switch (code) {
         case 'DiskFull':
-            return new RuntimeError('RuntimeDiskFull', `磁盘空间不足（${raw}）`, 'disk-full')
+            return new RuntimeError('RuntimeDiskFull', t('runtimeError.diskFull', { raw }), 'disk-full')
         case 'BadContent':
-            return new RuntimeError('RuntimeInstallFailed', `下载内容不可信，已放弃本次安装（${raw}）`, 'bad-content')
+            return new RuntimeError('RuntimeInstallFailed', t('runtimeError.badContent', { raw }), 'bad-content')
         case 'HashMismatch':
-            return new RuntimeError(
-                'RuntimeInstallFailed',
-                `下载文件校验失败，已放弃本次安装（${raw}）`,
-                'hash-mismatch',
-            )
+            return new RuntimeError('RuntimeInstallFailed', t('runtimeError.hashMismatch', { raw }), 'hash-mismatch')
         case 'NoSource':
-            return new RuntimeError('RuntimeInstallFailed', `所有下载源都不可用（${raw}）`, 'network')
+            return new RuntimeError('RuntimeInstallFailed', t('runtimeError.noSource', { raw }), 'network')
         case 'Timeout':
-            return new RuntimeError('RuntimeInstallFailed', `下载超时，请检查网络后重试（${raw}）`, 'network')
+            return new RuntimeError('RuntimeInstallFailed', t('runtimeError.timeout', { raw }), 'network')
         case 'Aborted':
-            return new RuntimeError('RuntimeDenied', '安装已取消', 'cancelled')
+            return new RuntimeError('RuntimeDenied', t('runtimeError.cancelled'), 'cancelled')
         default:
-            return new RuntimeError('RuntimeInstallFailed', `下载失败（${raw}）`, 'download')
+            return new RuntimeError('RuntimeInstallFailed', t('runtimeError.downloadFailed', { raw }), 'download')
     }
 }

@@ -531,7 +531,7 @@ onBeforeUnmount(() => {
             </template>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="workflow-node-picker-modal">
                 <a-button
-                    v-for="item in workflowNodeTypes"
+                    v-for="item in workflowNodeTypes()"
                     :key="item.type"
                     class="flex h-16 items-center justify-start gap-3 px-4"
                     @click="chooseNodeType(item.type)"

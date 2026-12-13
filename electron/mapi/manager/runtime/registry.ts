@@ -1,4 +1,5 @@
 import fs from 'fs'
+import { t } from '../../../config/lang'
 import { RuntimeDefinition, RuntimeRegistry } from './types'
 import { FFMPEG_RUNTIME } from './registry-ffmpeg'
 import { PYTHON_RUNTIME } from './registry-python'
@@ -11,7 +12,9 @@ import { PYTHON_RUNTIME } from './registry-python'
 export const BUILTIN_REGISTRY: RuntimeRegistry = {
     schemaVersion: 1,
     generatedAt: '2026-12-11T00:00:00Z',
-    note: '内置清单：仅登记受信任产物，插件不能传入自定义 URL',
+    get note() {
+        return t('runtime.registryNote')
+    },
     runtimes: {
         ffmpeg: FFMPEG_RUNTIME,
         python: PYTHON_RUNTIME,
@@ -66,3 +69,6 @@ export const registryVersions = (name: string, platformKey: string): string[] =>
 
 export const runtimeTitles = (): Record<string, string> =>
     Object.fromEntries(Object.entries(loadRegistry().runtimes).map(([name, def]) => [name, def.title]))
+
+/** 清单里登记的全部运行环境名（管理页按它枚举，本机没装过的也能显示） */
+export const runtimeNames = (): string[] => Object.keys(loadRegistry().runtimes)

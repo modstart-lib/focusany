@@ -1,4 +1,5 @@
 import { PluginRecord } from '../../../../src/types/Manager'
+import { t } from '../../../config/lang'
 import { PluginContext } from '../type'
 import { RuntimeError } from '../runtime/errors'
 import { ensureRuntime, getProgress, getRuntime, removeRuntime } from '../runtime'
@@ -19,7 +20,7 @@ const findDeclaration = (plugin: PluginRecord, name: string): Declared => {
     if (!found) {
         throw new RuntimeError(
             'RuntimeNotDeclared',
-            `插件「${plugin.name}」没有在 config.json 里声明运行环境 ${name}，请联系作者`,
+            t('pluginError.runtimeNotDeclared', { plugin: plugin.name, name }),
             'not-declared',
         )
     }
@@ -33,7 +34,11 @@ const assertVersionInRange = (declaration: Declared, version?: string) => {
     if (!satisfies(version, rangeOf(declaration))) {
         throw new RuntimeError(
             'RuntimeVersionUnavailable',
-            `${declaration.name} ${version} 超出插件声明的范围「${rangeOf(declaration)}」`,
+            t('pluginError.runtimeOutOfRange', {
+                name: declaration.name,
+                version,
+                range: rangeOf(declaration),
+            }),
             'out-of-range',
         )
     }
@@ -138,12 +143,20 @@ export const runtimeBin = async (
 ): Promise<string> => {
     const info = await runtimeGet(context, { name: data?.name, option: data?.option })
     if (!info) {
-        throw new RuntimeError('RuntimeNotInstalled', `需要先安装 ${data?.name}`, 'not-installed')
+        throw new RuntimeError(
+            'RuntimeNotInstalled',
+            t('pluginError.runtimeNotInstalled', { name: data?.name }),
+            'not-installed',
+        )
     }
     const binName = data?.bin || Object.keys(info.bins)[0]
     const binPath = info.bins[binName]
     if (!binPath) {
-        throw new RuntimeError('RuntimeNotInstalled', `${data?.name} 没有可执行文件 ${binName}`, 'no-bin')
+        throw new RuntimeError(
+            'RuntimeNotInstalled',
+            t('pluginError.runtimeNoBin', { name: data?.name, bin: binName }),
+            'no-bin',
+        )
     }
     return binPath
 }

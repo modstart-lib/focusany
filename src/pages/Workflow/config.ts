@@ -1,12 +1,14 @@
 import { WorkflowNodeField, WorkflowNodeType, WorkflowNodeTypeOption } from './types'
+import { t } from '../../lang'
 
-export const workflowNodeTypes: WorkflowNodeTypeOption[] = [
-    { type: 'trigger', title: '触发节点' },
-    { type: 'command', title: '执行命令' },
-    { type: 'js', title: '执行JS' },
-    { type: 'condition', title: '条件节点' },
-    { type: 'llm', title: '大模型节点' },
-    { type: 'plugin', title: '调用插件' },
+/** Built at call time so the titles follow the current language. */
+export const workflowNodeTypes = (): WorkflowNodeTypeOption[] => [
+    { type: 'trigger', title: t('workflow.nodeTypeTrigger') },
+    { type: 'command', title: t('workflow.nodeTypeCommand') },
+    { type: 'js', title: t('workflow.executeJS') },
+    { type: 'condition', title: t('workflow.nodeTypeCondition') },
+    { type: 'llm', title: t('workflow.nodeTypeLlm') },
+    { type: 'plugin', title: t('workflow.nodeTypePlugin') },
 ]
 
 export const workflowNodeColor = (type: WorkflowNodeType) => {
@@ -33,7 +35,7 @@ export const workflowNodeFieldDefinitions = (type: WorkflowNodeType) => {
         },
         js: {
             inputFields: [],
-            outputFields: [{ name: 'Result', title: '执行结果', type: 'text' }],
+            outputFields: [{ name: 'Result', title: t('workflow.fieldResult'), type: 'text' }],
         },
         condition: {
             inputFields: [],
@@ -41,11 +43,11 @@ export const workflowNodeFieldDefinitions = (type: WorkflowNodeType) => {
         },
         llm: {
             inputFields: [],
-            outputFields: [{ name: 'Content', title: '回复内容', type: 'text' }],
+            outputFields: [{ name: 'Content', title: t('workflow.fieldContent'), type: 'text' }],
         },
         plugin: {
             inputFields: [],
-            outputFields: [{ name: 'Result', title: '调用结果', type: 'any' }],
+            outputFields: [{ name: 'Result', title: t('workflow.fieldCallResult'), type: 'any' }],
         },
     }
     return {
@@ -68,7 +70,7 @@ export const defaultWorkflowNodeProperties = (type: WorkflowNodeType) => {
             outputType: 'text',
         }
     if (type === 'condition') return { ...fields, leftValue: 'ok', operator: 'contains', rightValue: 'ok' }
-    if (type === 'llm') return { ...fields, modelProvider: '', prompt: '总结上一节点输出' }
+    if (type === 'llm') return { ...fields, modelProvider: '', prompt: t('workflow.summaryLastNode') }
     return {
         ...fields,
         mcpToolName: 'BasicExample-GetWeather',

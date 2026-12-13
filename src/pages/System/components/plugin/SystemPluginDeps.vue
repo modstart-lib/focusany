@@ -44,38 +44,38 @@ onMounted(async () => {
     <div v-if="declarations.length || permissions.length" class="mt-4 flex flex-col gap-3">
         <div v-if="declarations.length" class="border border-default rounded-lg px-4 py-3">
             <div class="flex items-center justify-between">
-                <div class="font-bold">运行环境依赖</div>
+                <div class="font-bold">{{ $t('plugin.runtimeDeps') }}</div>
                 <div class="text-xs text-gray-500 dark:text-gray-400">
-                    来自插件声明的 runtimes，缺失时插件部分功能不可用
+                    {{ $t('plugin.runtimeDepsDesc') }}
                 </div>
             </div>
             <div v-for="dep in declarations" :key="dep.name" class="mt-2">
                 <div class="flex items-center flex-wrap gap-2">
                     <span class="text-sm">{{ dep.title || dep.name }}</span>
-                    <a-tag v-if="dep.optional" color="gray">可选</a-tag>
-                    <a-tag v-else color="orange">必需</a-tag>
-                    <a-tag>需要 {{ dep.version || '*' }}</a-tag>
+                    <a-tag v-if="dep.optional" color="gray">{{ $t('runtime.optional') }}</a-tag>
+                    <a-tag v-else color="orange">{{ $t('runtime.required') }}</a-tag>
+                    <a-tag>{{ $t('plugin.requires', { range: dep.version || '*' }) }}</a-tag>
                     <a-tag v-if="resolvedOf(dep.name, dep.version)" color="green">
-                        已安装 v{{ resolvedOf(dep.name, dep.version) }}
+                        {{ $t('plugin.installedVersion', { version: resolvedOf(dep.name, dep.version) }) }}
                     </a-tag>
-                    <a-tag v-else color="red">未安装</a-tag>
+                    <a-tag v-else color="red">{{ $t('runtime.notInstalled') }}</a-tag>
                     <a-button
                         v-if="!resolvedOf(dep.name, dep.version)"
                         type="text"
                         @click="emit('goRuntime', dep.name)"
                     >
-                        去安装
+                        {{ $t('plugin.goInstall') }}
                     </a-button>
-                    <a-button v-else type="text" @click="emit('goRuntime', dep.name)">查看</a-button>
+                    <a-button v-else type="text" @click="emit('goRuntime', dep.name)">{{ $t('common.view') }}</a-button>
                 </div>
                 <div v-if="dep.reason" class="text-xs text-gray-500 dark:text-gray-400 mt-1">{{ dep.reason }}</div>
             </div>
         </div>
         <div v-if="permissions.length" class="border border-default rounded-lg px-4 py-3">
             <div class="flex items-center justify-between">
-                <div class="font-bold">权限</div>
+                <div class="font-bold">{{ $t('plugin.permissions') }}</div>
                 <div class="text-xs text-gray-500 dark:text-gray-400">
-                    插件在 config.json 里声明的能力，超出范围的接口会被直接拒绝
+                    {{ $t('plugin.permissionsDesc') }}
                 </div>
             </div>
             <div v-for="permission in permissions" :key="permission" class="mt-2">

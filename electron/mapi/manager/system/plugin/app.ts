@@ -26,10 +26,14 @@ if (isMac) {
 
 export const AppPlugin: PluginRecord = {
     name: 'app',
-    title: t('system.apps'),
+    get title() {
+        return t('system.apps')
+    },
     version: '1.0.0',
     logo: logo,
-    description: t('system.appsDesc'),
+    get description() {
+        return t('system.appsDesc')
+    },
     main: null,
     preload: null,
     actions: [],

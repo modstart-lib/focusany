@@ -110,7 +110,7 @@ ipcMain.handle('manager:listPlugin', async (event, option?: {}) => {
     return await Manager.listPlugin()
 })
 
-ipcMain.handle('manager:installPlugin', async (event, fileOrPath: string, option?: {upgrade?: boolean}) => {
+ipcMain.handle('manager:installPlugin', async (event, fileOrPath: string, option?: { upgrade?: boolean }) => {
     return await ManagerPlugin.installFromFileOrDir(fileOrPath, null, {
         upgrade: !!option?.upgrade,
         sourceFile: fileOrPath,
@@ -121,7 +121,7 @@ ipcMain.handle('manager:refreshInstallPlugin', async (event, pluginName: string,
     return await ManagerPlugin.refreshInstall(pluginName)
 })
 
-ipcMain.handle('manager:uninstallPlugin', async (event, pluginName: string, option?: {deleteData?: boolean}) => {
+ipcMain.handle('manager:uninstallPlugin', async (event, pluginName: string, option?: { deleteData?: boolean }) => {
     return await ManagerPlugin.uninstall(pluginName, { deleteData: !!option?.deleteData })
 })
 
@@ -668,7 +668,7 @@ const getViewByEvent = (event) => {
 const VIEW_NOT_FOUND = 'PluginViewNotFound'
 
 const viewNotFoundError = (): Error => {
-    const error: any = new Error(`${VIEW_NOT_FOUND}: 找不到调用来源对应的插件视图（窗口可能已经关闭或重载）`)
+    const error: any = new Error(`${VIEW_NOT_FOUND}: ${t('pluginError.viewNotFound')}`)
     error.code = VIEW_NOT_FOUND
     return error
 }

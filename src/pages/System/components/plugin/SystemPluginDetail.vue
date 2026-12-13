@@ -77,12 +77,14 @@ const doToggleEnabled = () => emit('toggleEnabled', disabled.value)
                     <span class="font-bold text-lg">{{ record.title }}</span>
                     <a-tag color="arcoblue">v{{ record.version }}</a-tag>
                     <a-tag :color="source.color">{{ source.label }}</a-tag>
-                    <a-tag v-if="disabled" color="gray">已停用</a-tag>
+                    <a-tag v-if="disabled" color="gray">{{ $t('plugin.stopped') }}</a-tag>
                 </div>
                 <div class="text-gray-500 dark:text-gray-400 text-xs mt-1 flex items-center flex-wrap gap-2">
                     <span v-if="!isSystem">{{ record.name }}</span>
-                    <span v-if="!isSystem">安装于 {{ formatInstalledAt(record.installedAt) }}</span>
-                    <span v-else>随应用提供</span>
+                    <span v-if="!isSystem">{{
+                        $t('plugin.installedAt', { time: formatInstalledAt(record.installedAt) })
+                    }}</span>
+                    <span v-else>{{ $t('plugin.bundledWithApp') }}</span>
                 </div>
                 <div class="text-gray-500 dark:text-gray-400 text-sm mt-1 leading-5 break-words max-w-[52em]">
                     {{ record.description }}
@@ -100,11 +102,11 @@ const doToggleEnabled = () => emit('toggleEnabled', disabled.value)
                         }
                     "
                 >
-                    <template #checked>已启用</template>
-                    <template #unchecked>已停用</template>
+                    <template #checked>{{ $t('plugin.enabled') }}</template>
+                    <template #unchecked>{{ $t('plugin.stopped') }}</template>
                 </a-switch>
                 <a-button v-if="!isSystem && isDevDir === false" :loading="busy" @click="emit('installUpgrade')">
-                    用新包覆盖升级
+                    {{ $t('plugin.overwriteUpgrade') }}
                 </a-button>
                 <a-button v-if="!isSystem" type="primary" status="danger" :loading="busy" @click="emit('uninstall')">
                     {{ $t('plugin.uninstall') }}
@@ -129,22 +131,26 @@ const doToggleEnabled = () => emit('toggleEnabled', disabled.value)
         </div>
 
         <a-alert v-if="isSystem" class="mt-3" type="info" :show-icon="true">
-            内置插件随应用提供，不能卸载或停用；它的动作与权限由应用自己维护。
+            {{ $t('plugin.builtinReadonly') }}
         </a-alert>
         <a-alert v-else-if="disabled" class="mt-3" type="warning" :show-icon="true">
             <div class="flex items-center justify-between flex-wrap gap-2">
-                <span>该插件已停用：不加载、不参与搜索与启动器、也不对外暴露 MCP 工具，数据与设置都还在。</span>
-                <a-button type="primary" @click="doToggleEnabled">立即启用</a-button>
+                <span>{{ $t('plugin.disabledHint') }}</span>
+                <a-button type="primary" @click="doToggleEnabled">{{ $t('plugin.enableNow') }}</a-button>
             </div>
         </a-alert>
 
         <div v-if="installPath" class="mt-3 flex items-center text-xs flex-wrap">
-            <span class="text-gray-500 dark:text-gray-400 mr-2 flex-shrink-0">安装路径</span>
+            <span class="text-gray-500 dark:text-gray-400 mr-2 flex-shrink-0">{{ $t('runtime.installPath') }}</span>
             <span class="font-mono break-words text-gray-700 dark:text-gray-300 flex-1 min-w-0" :title="installPath">{{
                 displayPath
             }}</span>
-            <a-button type="text" class="ml-1 flex-shrink-0" @click="emit('copyPath')">复制</a-button>
-            <a-button v-if="canOpenDir" type="text" class="flex-shrink-0" @click="doOpenDir">打开目录</a-button>
+            <a-button type="text" class="ml-1 flex-shrink-0" @click="emit('copyPath')">{{
+                $t('plugin.copy')
+            }}</a-button>
+            <a-button v-if="canOpenDir" type="text" class="flex-shrink-0" @click="doOpenDir">{{
+                $t('runtime.openDir')
+            }}</a-button>
         </div>
 
         <SystemPluginDeps

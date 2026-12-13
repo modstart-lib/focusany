@@ -1,4 +1,5 @@
 import { ActionRecord, PluginRecord, PluginType } from '../../../../src/types/Manager'
+import { ConfigLang } from '../../../config/lang'
 import { SystemPlugin } from './plugin/system'
 import { SystemActionCode } from './plugin/system/action'
 import { StorePlugin } from './plugin/store'
@@ -25,7 +26,7 @@ export const ManagerSystem = {
         for (const p of await this.list()) {
             delete p.runtime
         }
-        MemoryCacheUtil.forget('SystemActions')
+        MemoryCacheUtil.forgetPrefix('SystemActions')
     },
     match(name: string) {
         return systemPlugin.has(name)
@@ -56,7 +57,7 @@ export const ManagerSystem = {
         return pluginActionBackend[pluginName][name] || null
     },
     async listAction() {
-        return await MemoryCacheUtil.remember<ActionRecord[]>('SystemActions', async () => {
+        return await MemoryCacheUtil.remember<ActionRecord[]>(`SystemActions.${ConfigLang.getLocale()}`, async () => {
             let actions: ActionRecord[] = []
             const plugins = await this.list()
             for (const p of plugins) {

@@ -4,19 +4,27 @@ import { SystemIcons } from '../asset/icon'
 
 export const WorkflowPlugin: PluginRecord = {
     name: 'workflow',
-    title: t('workflow.workflow'),
+    get title() {
+        return t('workflow.workflow')
+    },
     version: '1.0.0',
     logo: SystemIcons.pluginWorkflow,
-    description: t('system.workflowDesc'),
+    get description() {
+        return t('system.workflowDesc')
+    },
     main: '<root>/page/workflow.html',
     preload: '<system>',
     actions: [
         {
             name: 'default',
-            title: t('workflow.workflow'),
+            get title() {
+                return t('workflow.workflow')
+            },
             type: ActionTypeEnum.WEB,
             icon: SystemIcons.pluginWorkflow,
-            matches: [t('workflow.workflow'), 'workflow'] as any,
+            get matches() {
+                return [t('workflow.workflow'), 'workflow'] as any
+            },
         },
     ],
 }

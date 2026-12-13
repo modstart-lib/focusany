@@ -1,4 +1,5 @@
 import type { PluginPermissionType, PluginRecord } from '../../../../src/types/Manager'
+import { t } from '../../../config/lang'
 
 /**
  * 插件是否声明了某项权限（纯判断，不弹提示、无副作用）。
@@ -34,7 +35,6 @@ export const permissionDeniedError = (
 ): PluginPermissionDeniedError => {
     return new PluginPermissionDeniedError(
         code,
-        `插件「${pluginName}」调用 ${api} 需要 ${permission} 权限，` +
-            `请在 config.json 的 permissions 里加上 "${permission}" 后重新安装`,
+        t('pluginError.missingPermission', { plugin: pluginName, api, permission }),
     )
 }

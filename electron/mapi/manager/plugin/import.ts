@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { t } from '../../../config/lang'
 import os from 'node:os'
 import path from 'node:path'
 import yauzl from 'yauzl'
@@ -98,11 +99,11 @@ const escapeHtml = (value: string) =>
 
 const writeUrlShell = (dir: string, url: string) => {
     const html = `<!doctype html>
-<html lang="zh-CN">
+<html lang="${ConfigLang.getLocale()}">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>AI 小应用</title>
+<title>${t('pluginImport.appTitle')}</title>
 <style>html,body{height:100%;margin:0}iframe{display:block;width:100%;height:100%;border:0}</style>
 </head>
 <body>
@@ -178,7 +179,7 @@ const writeSkeleton = (
     dir: string,
     meta: { name: string; title: string; entry: string; sourceType: string; origin: string },
 ) => {
-    const description = `${meta.title} · 由 AI 小应用导入`
+    const description = t('pluginImport.importedFrom', { title: meta.title })
     const config = {
         name: meta.name,
         version: DEFAULT_VERSION,
@@ -199,10 +200,10 @@ const writeSkeleton = (
     fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(config, null, 4), 'utf8')
     fs.writeFileSync(
         path.join(dir, 'content.md'),
-        `# ${meta.title}\n\n${description}\n\n> 由 FocusAny 导入 AI 作品生成，可直接编辑后重新导入。\n`,
+        t('pluginImport.contentMd', { title: meta.title, description }),
         'utf8',
     )
-    fs.writeFileSync(path.join(dir, 'release.md'), `## ${DEFAULT_VERSION} 首次发布\n\n- 由 AI 小应用导入生成\n`, 'utf8')
+    fs.writeFileSync(path.join(dir, 'release.md'), t('pluginImport.releaseMd', { version: DEFAULT_VERSION }), 'utf8')
     fs.writeFileSync(path.join(dir, '.faignore'), ['node_modules/', '.git/', '.DS_Store'].join('\n') + '\n', 'utf8')
     const favicon = findFavicon(dir, meta.entry)
     if (favicon && path.extname(favicon).toLowerCase() !== '.ico') {
@@ -267,11 +268,11 @@ export const PluginImport = {
                           try {
                               return new URL(origin).hostname
                           } catch (e) {
-                              return 'AI 小应用'
+                              return t('pluginImport.appTitle')
                           }
                       })()
                     : path.basename(detected.dir)) ||
-                'AI 小应用'
+                t('pluginImport.appTitle')
             const name = await uniquePluginName(toPascal(sanitizeSlug(baseTitle)))
             const dir = path.join(pluginRoot(), name)
             fs.mkdirSync(path.dirname(dir), { recursive: true })

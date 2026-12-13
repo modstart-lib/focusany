@@ -33,7 +33,7 @@ const disabled = computed(() => props.record.enabled === false)
                 <span class="truncate">{{ source.label }}</span>
             </div>
         </div>
-        <a-tag v-if="disabled" color="gray" class="ml-1 flex-shrink-0">已停用</a-tag>
+        <a-tag v-if="disabled" color="gray" class="ml-1 flex-shrink-0">{{ $t('plugin.stopped') }}</a-tag>
         <a-tag v-else-if="source.key === 'dir'" color="orange" class="ml-1 flex-shrink-0">DEV</a-tag>
         <a-tag v-else-if="source.key === 'zip'" color="green" class="ml-1 flex-shrink-0">ZIP</a-tag>
     </div>

@@ -1,3 +1,4 @@
+import { t } from '../../../config/lang'
 import { githubDownloadSources } from '../download/github-mirror'
 import { RuntimeArchive, RuntimeDefinition, RuntimePlatformArtifact } from './types'
 
@@ -93,8 +94,12 @@ const build = (ffmpeg: AssetMeta, ffprobe: AssetMeta, exeSuffix = ''): RuntimePl
 
 export const FFMPEG_RUNTIME: RuntimeDefinition = {
     kind: 'binary',
-    title: 'FFmpeg 音视频工具',
-    description: '音视频处理命令行工具，含 ffmpeg 与 ffprobe',
+    get title() {
+        return t('runtime.ffmpegTitle')
+    },
+    get description() {
+        return t('runtime.ffmpegDesc')
+    },
     license: 'GPL-3.0-or-later',
     homepage: 'https://ffmpeg.org',
     verify: { bin: 'ffmpeg', args: ['-version'] },

@@ -11,6 +11,7 @@ import {
     PluginRecord,
     SelectedContent,
 } from '../../../src/types/Manager'
+import { t } from '../../config/lang'
 import { ManagerSystem } from './system'
 import { ManagerPlugin } from './plugin'
 import { ManagerConfig } from './config/config'
@@ -81,7 +82,9 @@ export const Manager = {
             return
         }
         if (plugin.enabled === false) {
-            AppsMain.toast(`插件「${plugin.title || plugin.name}」已停用，先启用再使用`, { status: 'warning' })
+            AppsMain.toast(t('pluginError.stoppedHint', { title: plugin.title || plugin.name }), {
+                status: 'warning',
+            })
             return
         }
         if (!action.runtime) {

@@ -13,7 +13,7 @@ import { ManagerWindow } from '../manager/window'
 import { ManagerPluginStore } from '../manager/system/plugin/store/index'
 import { PluginType } from '../../../src/types/Manager'
 import { listModels } from '../manager/plugin/llm'
-import { infoRuntime, installRuntimeByCommand, listRuntimes, removeRuntime } from '../manager/runtime'
+import { infoRuntime, installRuntimeByCommand, listRuntimes, registryRuntimes, removeRuntime } from '../manager/runtime'
 import { ImportUtil } from '../../lib/util'
 import { PluginSdkCreate } from '../manager/plugin/sdk'
 import { ManagerDebug } from '../manager/debug'
@@ -274,6 +274,15 @@ const createApp = (port: number, token: string) => {
                 return
             }
             sendJson(res, 200, { code: 0, data: { spec, removed: removeRuntime(spec) } })
+        } catch (e) {
+            sendJson(res, 500, { code: -1, msg: String(e) })
+        }
+    })
+
+    // 清单里登记的全部运行环境（管理页按它枚举，本机没装过的也能显示）
+    app.get('/api/runtime/registry', async (_req: Request, res: Response) => {
+        try {
+            sendJson(res, 200, { code: 0, data: { list: registryRuntimes() } })
         } catch (e) {
             sendJson(res, 500, { code: -1, msg: String(e) })
         }

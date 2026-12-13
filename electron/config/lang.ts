@@ -5,8 +5,6 @@ import { ConfigMain } from '../mapi/config/main'
 
 export const defaultLocale = 'zh-CN'
 
-let locale = defaultLocale
-
 export const langMessageList = [
     {
         name: 'en-US',
@@ -30,7 +28,14 @@ const buildMessages = (): any => {
 
 let messages = buildMessages()
 
+/** Resolve the locale at call time so a language switch takes effect without restart. */
+const currentLocale = (): string => {
+    const lang = ConfigMain.getSync('lang', defaultLocale)
+    return messages[lang] ? lang : defaultLocale
+}
+
 export const t = (text: string, param: object | null = null) => {
+    const locale = currentLocale()
     if (messages[locale]) {
         if (messages[locale][text]) {
             if (param) {
@@ -53,11 +58,11 @@ export const t = (text: string, param: object | null = null) => {
 }
 
 const readyAsync = async () => {
-    locale = await ConfigMain.get('lang', defaultLocale)
+    return currentLocale()
 }
 
 const getLocale = () => {
-    return locale
+    return currentLocale()
 }
 
 export const ConfigLang = {

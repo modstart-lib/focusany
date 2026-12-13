@@ -1,3 +1,4 @@
+import { t } from '../../../config/lang'
 import { githubDownloadSources } from '../download/github-mirror'
 import { RuntimeArchive, RuntimeDefinition, RuntimePlatformArtifact } from './types'
 
@@ -58,8 +59,12 @@ const windows = (version: string, size: number, sha256: string): RuntimePlatform
 
 export const PYTHON_RUNTIME: RuntimeDefinition = {
     kind: 'bundle',
-    title: 'Python 运行环境',
-    description: '独立的 Python 3 运行环境（含标准库与 pip，不含第三方库）',
+    get title() {
+        return t('runtime.pythonTitle')
+    },
+    get description() {
+        return t('runtime.pythonDesc')
+    },
     license: 'PSF-2.0',
     homepage: 'https://www.python.org',
     verify: { bin: 'python', args: ['-V'] },

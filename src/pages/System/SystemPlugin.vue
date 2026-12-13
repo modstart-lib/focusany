@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw } from 'vue'
 import { mapError } from '../../lib/error'
-import { t } from '../../lang'
+import { onLocaleChange, t } from '../../lang'
 import { Dialog } from '../../lib/dialog'
 import { testActionSet, testActionUnset } from '../../utils/test'
 import { ActionMatchBase, ActionRecord, PluginActionRecord, PluginRecord } from '../../types/Manager'
@@ -162,7 +162,11 @@ const doToggleEnabled = async (enabled: boolean) => {
     busy.value = true
     try {
         await window.$mapi.manager.setPluginEnabled(recordCurrent.value.name, enabled)
-        Dialog.tipSuccess(enabled ? `已启用「${recordCurrent.value.title}」` : `已停用「${recordCurrent.value.title}」`)
+        Dialog.tipSuccess(
+            enabled
+                ? t('plugin.enabledTitle', { title: recordCurrent.value.title })
+                : t('plugin.stoppedTitle', { title: recordCurrent.value.title }),
+        )
         await doLoad()
     } catch (e) {
         Dialog.tipError(mapError(e))
@@ -180,7 +184,7 @@ const doCopyPath = async () => {
     const root = recordCurrent.value?.runtime?.root
     if (!root) return
     await window.$mapi.app.setClipboardText(root)
-    Dialog.tipSuccess('路径已复制到剪贴板')
+    Dialog.tipSuccess(t('runtime.pathCopied'))
 }
 
 const doOpenDir = async () => {
@@ -243,7 +247,7 @@ const doInstallStore = async () => {
 
 const nodeRequire = () => {
     const req = (window as any).require
-    if (typeof req !== 'function') throw new Error('当前窗口没有文件系统权限')
+    if (typeof req !== 'function') throw new Error(t('plugin.noFsPermission'))
     return req as (id: string) => any
 }
 
@@ -275,11 +279,11 @@ const doInstallFolder = async () => {
     try {
         list = listZipInFolder(dir)
     } catch (e) {
-        Dialog.tipError(`读取目录失败：${e?.message || e}`)
+        Dialog.tipError(t('plugin.readDirFailed', { error: e?.message || e }))
         return
     }
     if (!list.length) {
-        Dialog.tipError('这个文件夹里没有 .zip 插件包')
+        Dialog.tipError(t('plugin.noZipInFolder'))
         return
     }
     await installDialog.value?.show(list)
@@ -292,7 +296,7 @@ const doInstallConfig = async () => {
     if (!file || Array.isArray(file)) return
     try {
         const res = await window.$mapi.manager.installPlugin(file, { upgrade: true })
-        Dialog.tipSuccess(`已安装「${res?.name || ''}」`)
+        Dialog.tipSuccess(t('plugin.installedTitle', { name: res?.name || '' }))
         await doLoad({ select: res?.name })
     } catch (e) {
         Dialog.tipError(mapError(e))
@@ -309,6 +313,19 @@ const doOnInstalled = async (name: string) => {
 const doCleanData = () => dataDialog.value?.show()
 
 const doOpenPluginTodo = (name: string) => goRuntime(name)
+
+// 切换语言后插件标题 / 动作标题来自主进程，需要重新拉取一次
+onLocaleChange(() => {
+    doLoad().then()
+    focusany.setSubInput(
+        (keywords) => {
+            filterKeywords.value = keywords
+        },
+        t('plugin.search'),
+        true,
+        true,
+    )
+})
 
 onMounted(async () => {
     disabledPluginActionMatches.value = await window.$mapi.manager.listDisabledActionMatch()
@@ -496,7 +513,7 @@ onBeforeUnmount(() => {
             />
         </div>
         <div class="flex-grow h-full overflow-y-auto p-4 flex items-center justify-center text-gray-400" v-else>
-            选择左侧插件查看详情
+            {{ $t('plugin.selectPluginHint') }}
         </div>
     </div>
     <SystemPluginInstallDialog ref="installDialog" @installed="doOnInstalled" @finished="doLoad()" />

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { PluginRecord } from '../../../../types/Manager'
 import { describePluginError, formatInstalledAt, formatSizeText, pluginSourceOf } from '../../pluginMeta'
+import { t } from '../../../../lang'
 
 type DataInfo = {
     dir: string
@@ -27,12 +28,12 @@ const source = computed(() => (record.value ? pluginSourceOf(record.value) : nul
 const dataSummary = computed(() => {
     if (!data.value) return ''
     const parts: string[] = []
-    if (data.value.dirExists) parts.push(`数据目录 ${formatSizeText(data.value.dirSize)}`)
-    if (data.value.storageKeys) parts.push(`${data.value.storageKeys} 个存储键`)
+    if (data.value.dirExists) parts.push(t('plugin.dataDir', { size: formatSizeText(data.value.dirSize) }))
+    if (data.value.storageKeys) parts.push(t('plugin.storageKeys', { count: data.value.storageKeys }))
     if (data.value.docCount > data.value.storageKeys) {
-        parts.push(`另有 ${data.value.docCount - data.value.storageKeys} 条插件数据库记录`)
+        parts.push(t('plugin.extraRecords', { count: data.value.docCount - data.value.storageKeys }))
     }
-    return parts.length ? parts.join(' · ') : '没有检测到插件数据'
+    return parts.length ? parts.join(' · ') : t('plugin.noDataDetected')
 })
 
 const show = async (plugin: PluginRecord) => {
@@ -82,60 +83,71 @@ defineExpose({ show, close, visible, stage })
         :closable="stage !== 'working'"
     >
         <template #title>
-            <div class="font-bold">卸载插件</div>
+            <div class="font-bold">{{ $t('plugin.uninstallTitle') }}</div>
         </template>
         <div v-if="record" class="py-2">
             <div class="flex items-center flex-wrap gap-2">
                 <span class="text-lg font-bold">{{ record.title }}</span>
                 <span class="text-xs text-gray-500 dark:text-gray-400">{{ record.name }}</span>
                 <a-tag color="arcoblue">v{{ record.version }}</a-tag>
-                <a-tag v-if="source" :color="source.color">来源：{{ source.label }}</a-tag>
+                <a-tag v-if="source" :color="source.color">{{ $t('plugin.source', { source: source.label }) }}</a-tag>
             </div>
             <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                安装于 {{ formatInstalledAt(record.installedAt) }}
-                <span v-if="record.runtime?.root"> · 安装目录 {{ record.runtime.root }}</span>
+                {{ $t('plugin.installedAt', { time: formatInstalledAt(record.installedAt) }) }}
+                <span v-if="record.runtime?.root"> · {{ $t('plugin.installDir', { path: record.runtime.root }) }}</span>
             </div>
 
             <div class="mt-4 border border-default rounded-lg px-4 py-3">
                 <div class="flex items-center justify-between flex-wrap gap-2">
                     <div>
-                        <div class="font-bold">插件数据</div>
+                        <div class="font-bold">{{ $t('plugin.dataTitle') }}</div>
                         <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">{{ dataSummary }}</div>
                     </div>
-                    <a-checkbox v-model="deleteData" :disabled="stage !== 'confirm'"> 同时删除插件数据 </a-checkbox>
+                    <a-checkbox v-model="deleteData" :disabled="stage !== 'confirm'">
+                        {{ $t('plugin.deleteDataToo') }}
+                    </a-checkbox>
                 </div>
-                <div class="mt-3 text-xs text-gray-500 dark:text-gray-400 leading-5">
-                    默认<b>保留</b>插件数据（<span class="font-mono break-all">{{
-                        data?.dir || 'plugin-data/' + record.name
-                    }}</span>
-                    与插件自己的存储键），重新安装后设置和历史都还在；勾选后一并删除，下面会列出删掉的路径。
-                </div>
+                <i18n-t
+                    keypath="plugin.dataKeepHint"
+                    scope="global"
+                    tag="div"
+                    class="mt-3 text-xs text-gray-500 dark:text-gray-400 leading-5"
+                >
+                    <template #keep>
+                        <b>{{ $t('plugin.keep') }}</b>
+                    </template>
+                    <template #path>
+                        <span class="font-mono break-all">{{ data?.dir || 'plugin-data/' + record.name }}</span>
+                    </template>
+                </i18n-t>
             </div>
 
             <div v-if="stage === 'working'" class="mt-4 flex items-center text-gray-600 dark:text-gray-300">
                 <a-spin :size="16" class="mr-2" />
-                正在卸载…
+                {{ $t('plugin.uninstalling') }}
             </div>
 
             <div v-if="stage === 'done'">
                 <a-alert v-if="failure" class="mt-4" type="error" :show-icon="true">
-                    <div class="font-bold">卸载失败，插件仍然可用</div>
+                    <div class="font-bold">{{ $t('plugin.uninstallFailedStillUsable') }}</div>
                     <div class="mt-1 text-sm break-all">{{ failure }}</div>
                 </a-alert>
                 <div v-else-if="result" class="mt-4">
                     <a-alert type="success" :show-icon="true">
-                        <div class="font-bold">已卸载「{{ record.title }}」</div>
+                        <div class="font-bold">{{ $t('plugin.uninstalledTitle', { title: record.title }) }}</div>
                         <div v-if="result.removed?.length" class="mt-1 text-xs">
-                            已删除：
+                            {{ $t('plugin.deletedPaths') }}
                             <div v-for="path in result.removed" :key="path" class="font-mono break-all">{{ path }}</div>
                         </div>
                         <div v-if="!deleteData && result.data?.dirExists" class="mt-1 text-xs">
-                            保留了数据：<span class="font-mono break-all">{{ result.data.dir }}</span>
-                            <span v-if="result.data.storageKeys"> · {{ result.data.storageKeys }} 个存储键</span>
-                            （之后可在「清理插件数据」里收拾）
+                            {{ $t('plugin.keptData') }}<span class="font-mono break-all">{{ result.data.dir }}</span>
+                            <span v-if="result.data.storageKeys">
+                                · {{ $t('plugin.storageKeys', { count: result.data.storageKeys }) }}</span
+                            >
+                            {{ $t('plugin.keptDataNote') }}
                         </div>
                         <div v-if="result.kept?.length" class="mt-1 text-xs">
-                            保留未动：
+                            {{ $t('plugin.keptUntouched') }}
                             <div v-for="path in result.kept" :key="path" class="font-mono break-all">{{ path }}</div>
                         </div>
                     </a-alert>
@@ -144,9 +156,11 @@ defineExpose({ show, close, visible, stage })
         </div>
         <div class="flex justify-end gap-2 mt-5">
             <a-button v-if="stage !== 'working'" @click="visible = false">
-                {{ stage === 'done' ? '关闭' : '取消' }}
+                {{ stage === 'done' ? $t('common.close') : $t('common.cancel') }}
             </a-button>
-            <a-button v-if="stage === 'confirm'" type="primary" status="danger" @click="doConfirm"> 确认卸载 </a-button>
+            <a-button v-if="stage === 'confirm'" type="primary" status="danger" @click="doConfirm">
+                {{ $t('plugin.confirmUninstall') }}
+            </a-button>
         </div>
     </a-modal>
 </template>

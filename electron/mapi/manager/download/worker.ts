@@ -1,4 +1,5 @@
 import fs from 'fs'
+import { t } from '../../../config/lang'
 import { DownloadError, DownloadSource, PartStat, RequestLog } from './types'
 import { parseContentRange, RequestGuard, requestHeaders, sourceLabel } from './utils'
 import { Part, partLength } from './plan'
@@ -12,7 +13,7 @@ const writeAt = async (fh: fs.promises.FileHandle, data: Uint8Array, position: n
     let offset = 0
     while (offset < data.length) {
         const { bytesWritten } = await fh.write(data, offset, data.length - offset, position + offset)
-        if (bytesWritten <= 0) throw new DownloadError('HttpError', '写入文件失败（磁盘可能已满）')
+        if (bytesWritten <= 0) throw new DownloadError('HttpError', t('downloadError.writeFailed'))
         offset += bytesWritten
     }
 }
@@ -46,7 +47,7 @@ export const downloadPart = async (part: Part, ctx: PartContext): Promise<PartSt
     let requests = 0
     let sourceIndex = part.index % ctx.sources.length
     let resumedFrom = part.start
-    let lastError: DownloadError = new DownloadError('NoSource', '没有可用的分片下载源')
+    let lastError: DownloadError = new DownloadError('NoSource', t('downloadError.noPartSource'))
 
     const pickNextSource = (): number => {
         const count = ctx.sources.length
@@ -60,9 +61,12 @@ export const downloadPart = async (part: Part, ctx: PartContext): Promise<PartSt
     const fh = await fs.promises.open(ctx.partPath, fs.constants.O_RDWR | fs.constants.O_CREAT)
     try {
         while (got < length) {
-            if (ctx.signal?.aborted) throw new DownloadError('Aborted', '下载已取消')
+            if (ctx.signal?.aborted) throw new DownloadError('Aborted', t('downloadError.cancelled'))
             if (requests >= MAX_REQUESTS) {
-                throw new DownloadError('HttpError', `分片 ${part.index} 重试次数过多：${lastError.message}`)
+                throw new DownloadError(
+                    'HttpError',
+                    t('downloadError.partRetryExceeded', { index: part.index, error: lastError.message }),
+                )
             }
             const source = ctx.sources[sourceIndex]
             if (!source) throw lastError
@@ -88,7 +92,7 @@ export const downloadPart = async (part: Part, ctx: PartContext): Promise<PartSt
                     } catch (_) {
                         // ignore
                     }
-                    throw new DownloadError('RangeUnsupported', '源不支持 Range 请求')
+                    throw new DownloadError('RangeUnsupported', t('downloadError.rangeUnsupported'))
                 }
                 if (status === 416) {
                     try {
@@ -96,29 +100,38 @@ export const downloadPart = async (part: Part, ctx: PartContext): Promise<PartSt
                     } catch (_) {
                         // ignore
                     }
-                    throw new DownloadError('LengthMismatch', `源返回 416（区间 ${requestStart}-${part.end} 不可满足）`)
+                    throw new DownloadError(
+                        'LengthMismatch',
+                        t('downloadError.rangeNotSatisfiable', { start: requestStart, end: part.end }),
+                    )
                 }
-                if (status !== 206) throw new DownloadError('HttpError', `源返回 HTTP ${status}`)
+                if (status !== 206) throw new DownloadError('HttpError', t('downloadError.sourceHttp', { status }))
 
                 const range = parseContentRange(res.headers.get('content-range'))
                 const expected = part.end - requestStart + 1
                 if (!range || range.start !== requestStart || range.end !== part.end) {
                     throw new DownloadError(
                         'LengthMismatch',
-                        `源返回区间不符（期望 ${requestStart}-${part.end}，实际 ${res.headers.get('content-range') || '空'}）`,
+                        t('downloadError.rangeMismatch', {
+                            expected: `${requestStart}-${part.end}`,
+                            actual: res.headers.get('content-range') || '',
+                        }),
                     )
                 }
                 if (ctx.total > 0 && range.total > 0 && range.total !== ctx.total) {
                     throw new DownloadError(
                         'LengthMismatch',
-                        `源文件大小不符（期望 ${ctx.total}，实际 ${range.total}）`,
+                        t('downloadError.sizeMismatch', { expected: ctx.total, actual: range.total }),
                     )
                 }
                 const declared = res.headers.get('content-length')
                 if (declared && parseInt(declared, 10) !== expected) {
-                    throw new DownloadError('LengthMismatch', `源声明长度不符（期望 ${expected}，实际 ${declared}）`)
+                    throw new DownloadError(
+                        'LengthMismatch',
+                        t('downloadError.declaredLengthMismatch', { expected, actual: declared }),
+                    )
                 }
-                if (!res.body) throw new DownloadError('HttpError', '源没有返回内容')
+                if (!res.body) throw new DownloadError('HttpError', t('downloadError.emptyBody'))
 
                 const reader = res.body.getReader()
                 try {
@@ -134,7 +147,7 @@ export const downloadPart = async (part: Part, ctx: PartContext): Promise<PartSt
                                 bytesThisRequest += allow
                                 ctx.onBytes(part.index, allow)
                             }
-                            throw new DownloadError('LengthMismatch', '源返回内容超出请求区间')
+                            throw new DownloadError('LengthMismatch', t('downloadError.rangeOverflow'))
                         }
                         await writeAt(fh, value, part.start + got)
                         got += value.length
@@ -236,13 +249,17 @@ export const downloadWholeStream = async (ctx: WholeContext): Promise<{ bytes: n
             signal: guard.signal,
         })
         status = res.status
-        if (status < 200 || status >= 300) throw new DownloadError('HttpError', `源返回 HTTP ${status}`)
+        if (status < 200 || status >= 300)
+            throw new DownloadError('HttpError', t('downloadError.sourceHttp', { status }))
         const length = res.headers.get('content-length')
         const declared = length ? parseInt(length, 10) : -1
         if (ctx.total > 0 && declared > 0 && declared !== ctx.total) {
-            throw new DownloadError('LengthMismatch', `源文件大小不符（期望 ${ctx.total}，实际 ${declared}）`)
+            throw new DownloadError(
+                'LengthMismatch',
+                t('downloadError.sizeMismatch', { expected: ctx.total, actual: declared }),
+            )
         }
-        if (!res.body) throw new DownloadError('HttpError', '源没有返回内容')
+        if (!res.body) throw new DownloadError('HttpError', t('downloadError.emptyBody'))
         const reader = res.body.getReader()
         try {
             while (true) {
@@ -262,7 +279,10 @@ export const downloadWholeStream = async (ctx: WholeContext): Promise<{ bytes: n
             }
         }
         if (ctx.total > 0 && written !== ctx.total) {
-            throw new DownloadError('LengthMismatch', `内容长度不符（期望 ${ctx.total}，实际 ${written}）`)
+            throw new DownloadError(
+                'LengthMismatch',
+                t('downloadError.contentLengthMismatch', { expected: ctx.total, actual: written }),
+            )
         }
     } catch (e) {
         error = e instanceof DownloadError ? e : guard.error(e, ctx.source.url)

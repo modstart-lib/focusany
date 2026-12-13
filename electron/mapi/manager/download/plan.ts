@@ -1,4 +1,5 @@
 import { DownloadError, DownloadStats, PartStat } from './types'
+import { t } from '../../../config/lang'
 
 export type Part = {
     index: number
@@ -12,7 +13,7 @@ export type Part = {
 export const TARGET_PART_SIZE = 4 * 1024 * 1024
 
 export const planParts = (total: number, concurrency: number): { partSize: number; parts: Part[] } => {
-    if (total <= 0) throw new DownloadError('HttpError', '无法确定文件大小，不能分片下载')
+    if (total <= 0) throw new DownloadError('HttpError', t('downloadError.unknownTotal'))
     const maxParts = Math.max(1, concurrency * 4)
     const count = Math.max(1, Math.min(Math.ceil(total / TARGET_PART_SIZE), maxParts))
     const partSize = Math.ceil(total / count)
