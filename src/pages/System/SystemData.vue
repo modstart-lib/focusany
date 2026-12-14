@@ -15,7 +15,7 @@ const doLoad = async () => {
     records.value = []
     const plugins = await window.$mapi.manager.listPlugin()
     for (const plugin of plugins) {
-        if (['store', 'workflow', 'app', 'file'].includes(plugin.name)) {
+        if (['store', 'app', 'file'].includes(plugin.name)) {
             continue
         }
         const count = await window.$mapi.kvdb.count(plugin.name, '')

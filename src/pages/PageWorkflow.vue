@@ -11,6 +11,8 @@ import WorkflowListPanel from './Workflow/WorkflowListPanel.vue'
 import { WorkflowNodeType } from './Workflow/types'
 import { useWorkflowPage } from './Workflow/useWorkflowPage'
 
+const props = defineProps<{ embedded?: boolean }>()
+
 const { t } = useI18n()
 
 const {
@@ -80,7 +82,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <div class="flex h-dvh flex-col bg-gray-50">
+    <div class="flex flex-col overflow-hidden bg-gray-50" :class="props.embedded ? 'h-full' : 'h-dvh'">
         <PageHeader
             :title="
                 viewMode === 'list'

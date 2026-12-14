@@ -13,8 +13,9 @@ import SystemRuntime from './System/SystemRuntime.vue'
 import SystemSetting from './System/SystemSetting.vue'
 import SystemUser from './System/SystemUser.vue'
 import { systemTab as tab } from './System/state'
-const doOpenWorkflow = async () => {
-    await window.$mapi.manager.openPlugin('workflow')
+import PageWorkflow from './PageWorkflow.vue'
+const doOpenWorkflow = () => {
+    tab.value = 'workflow'
 }
 
 // 截图 prepare：每个 system_* 截图对应一个 tab，注册 `${name}.prepare` 供截图脚本调用
@@ -58,6 +59,7 @@ window.focusany.onPluginReady((data) => {
         'page-launch': 'launch',
         'page-runtime': 'runtime',
         'page-model': 'model',
+        'page-workflow': 'workflow',
         'page-mcp': 'mcp',
         'page-user': 'user',
     }
@@ -187,8 +189,13 @@ onUnmounted(() => {
                     {{ $t('system.aiModel') }}
                 </div>
                 <div
-                    class="flex items-center leading-10 py-1 px-1 rounded-lg cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-600"
+                    class="flex items-center whitespace-nowrap leading-10 py-1 px-1 rounded-lg cursor-pointer"
                     @click="doOpenWorkflow"
+                    :class="
+                        tab === 'workflow'
+                            ? 'bg-gray-200 dark:bg-gray-700 text-primary'
+                            : 'hover:bg-gray-100 dark:hover:bg-gray-600'
+                    "
                 >
                     <img
                         class="w-6 h-6 flex-shrink-0 object-contain mr-2 ml-2 dark:invert"
@@ -243,8 +250,9 @@ onUnmounted(() => {
                 </div>
             </div>
         </div>
-        <div class="flex-grow overflow-y-auto">
-            <SystemUser v-if="tab === 'user'" />
+        <div class="min-w-0 flex-grow overflow-y-auto">
+            <PageWorkflow v-if="tab === 'workflow'" embedded />
+            <SystemUser v-else-if="tab === 'user'" />
             <SystemData v-else-if="tab === 'data'" />
             <SystemSetting v-else-if="tab === 'setting'" />
             <SystemPlugin v-else-if="tab === 'plugin'" />

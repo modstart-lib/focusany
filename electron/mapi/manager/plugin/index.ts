@@ -563,7 +563,7 @@ export const ManagerPlugin = {
         if (plugin?.type === PluginType.SYSTEM) {
             throw `PluginSystemProtected:${name}`
         }
-        // 内置插件（system / store / workflow / app / file）不在插件登记表里，
+        // 内置插件（system / store / app / file）不在插件登记表里，
         // 直接从名字判定，保证后端也一律拒绝卸载
         const { ManagerSystem } = await import('../system')
         if (ManagerSystem.match(name)) {

@@ -127,7 +127,7 @@ const doPin = async (action: ActionRecord) => {
             <div class="p-2 text-gray-500 dark:text-gray-400 font-bold">{{ $t('action.builtin') }}</div>
             <template v-for="(p, pIndex) in records">
                 <div
-                    v-if="['system', 'store', 'workflow', 'app'].includes(p.name)"
+                    v-if="['system', 'store', 'app'].includes(p.name)"
                     class="flex items-center rounded-lg cursor-pointer select-none p-2 hover:bg-gray-100 dark:hover:bg-gray-600"
                     :class="pIndex === recordCurrentIndex ? 'bg-gray-200 dark:bg-gray-700 text-primary' : ''"
                     @click="doActivePlugin(pIndex)"
@@ -146,7 +146,7 @@ const doPin = async (action: ActionRecord) => {
             <div class="p-2 text-gray-500 dark:text-gray-400 font-bold">{{ $t('action.plugin') }}</div>
             <template v-for="(p, pIndex) in records">
                 <div
-                    v-if="!['system', 'store', 'workflow', 'app', 'file'].includes(p.name)"
+                    v-if="!['system', 'store', 'app', 'file'].includes(p.name)"
                     class="flex items-center rounded-lg cursor-pointer select-none p-2 hover:bg-gray-100 dark:hover:bg-gray-600"
                     :class="pIndex === recordCurrentIndex ? 'bg-gray-200 dark:bg-gray-700 text-primary' : ''"
                     @click="doActivePlugin(pIndex)"

@@ -188,7 +188,6 @@ export default defineConfig(({command}) => {
                     // 内置插件
                     system: path.resolve(__dirname, "page/system.html"),
                     store: path.resolve(__dirname, "page/store.html"),
-                    workflow: path.resolve(__dirname, "page/workflow.html"),
                     // 其他页面
                     about: path.resolve(__dirname, "page/about.html"),
                     feedback: path.resolve(__dirname, "page/feedback.html"),

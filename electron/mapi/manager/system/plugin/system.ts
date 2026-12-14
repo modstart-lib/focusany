@@ -111,6 +111,18 @@ export const SystemPlugin: PluginRecord = {
             },
         },
         {
+            name: 'page-workflow',
+            get title() {
+                return t('workflow.workflow')
+            },
+            type: ActionTypeEnum.WEB,
+            icon: SystemIcons.pluginWorkflow,
+            get matches() {
+                // 工作流统一在「系统设置」窗口里展示：搜索/动作入口都打开系统设置并定位工作流页
+                return [t('workflow.workflow'), 'workflow'] as any
+            },
+        },
+        {
             name: 'page-mcp',
             title: 'MCP',
             type: ActionTypeEnum.WEB,
